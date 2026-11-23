@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SG Academy</title>
+  <meta name="description" content="SG Academy de Samuel González: cursos prácticos de paid media, datos y ecommerce. Compra un curso o accede a todos con el plan anual." />
+  <link rel="canonical" href="https://academy.samuelgonzalez.org/" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SG Academy" />
+  <meta property="og:locale" content="es_CO" />
+  <meta property="og:url" content="https://academy.samuelgonzalez.org/" />
+  <meta property="og:title" content="SG Academy | Cursos de Samuel González" />
+  <meta property="og:description" content="Cursos prácticos de paid media, datos y ecommerce. Planes anuales y mentoría 1:1." />
+  <meta property="og:image" content="https://samuelgonzalez.org/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script>
+    try {
+      var t = localStorage.getItem('theme');
+      document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-row container">
+      <a href="#/" class="brand" aria-label="Inicio">
+        <span class="brand-mark" aria-hidden="true">SG</span>
+        <span class="brand-name" id="brandName">SG Academy</span>
+      </a>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeToggle" aria-label="Cambiar tema" title="Cambiar tema"></button>
+        <div id="userSlot"></div>
+      </div>
+    </div>
+    <nav class="tabs container" id="tabs" aria-label="Secciones"></nav>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="brand small"><span class="brand-mark" aria-hidden="true">SG</span><span id="footerName">SG Academy</span></div>
+        <p class="muted">Los resultados dependen de la aplicación de cada estudiante y no están garantizados.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#/marketplace">Marketplace</a>
+        <a href="#/precios">Precios</a>
+        <a href="#/aula">Mi aula</a>
+        <a href="#/cuenta">Mi cuenta</a>
+        <a href="https://samuelgonzalez.org">samuelgonzalez.org</a>
+      </div>
+      <p class="muted copy">© <span id="year"></span> <span id="footerName2">SG Academy</span>. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+
+  <!-- Formularios ocultos para que Netlify Forms los detecte en el deploy -->
+  <form name="pagos" data-netlify="true" netlify-honeypot="bot-field" hidden>
+    <input name="bot-field" /><input name="orden" /><input name="nombre" /><input name="email" />
+    <input name="plan" /><input name="curso" /><input name="monto_usd" /><input name="monto_cop" />
+    <input name="comprobante" /><input name="titular" />
+  </form>
+  <form name="mentoria" data-netlify="true" netlify-honeypot="bot-field" hidden>
+    <input name="bot-field" /><input name="nombre" /><input name="email" /><input name="whatsapp" />
+    <input name="tema" /><textarea name="disponibilidad"></textarea>
+  </form>
+  <form name="contacto" data-netlify="true" netlify-honeypot="bot-field" hidden>
+    <input name="bot-field" /><input name="nombre" /><input name="email" /><textarea name="mensaje"></textarea>
+  </form>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

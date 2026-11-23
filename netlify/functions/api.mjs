@@ -1,0 +1,542 @@
+// API única de la academia. Todas las rutas viven bajo /api/*
+import { store, getJSON, putJSON, del, listJSON } from '../../server/store.mjs';
+import {
+  adminCredentials, secretConfigured, hashPassword, verifyPassword,
+  safeEqual, signToken, verifyToken, id,
+} from '../../server/auth.mjs';
+import { sampleCourse } from '../../server/sample.mjs';
+
+export const config = { path: '/api/*' };
+
+const YEAR_MS = 365 * 864e5;
+const MAX_UPLOAD = 4.5 * 1024 * 1024;
+const PLANS = ['course', 'basic', 'premium'];
+
+const DEFAULT_SETTINGS = {
+  siteName: 'SG Academy',
+  tagline: 'Aprende habilidades que se convierten en resultados.',
+  brebKey: '',
+  brebKeyType: 'Celular',
+  brebHolder: '',
+  brebBank: '',
+  qr: '',
+  copRate: 4000,
+  prices: { course: 20, basic: 50, premium: 100 },
+  mentorshipUrl: '',
+  whatsapp: '',
+  supportEmail: '',
+  approvalHours: 12,
+};
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+  });
+
+export default async (req) => {
+  try {
+    return await route(req);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'Error interno del servidor' }, 500);
+  }
+};
+
+// ---------- helpers de dominio ----------
+
+async function getSettings() {
+  const s = (await getJSON('settings', 'site')) || {};
+  return { ...DEFAULT_SETTINGS, ...s, prices: { ...DEFAULT_SETTINGS.prices, ...(s.prices || {}) } };
+}
+
+const userKey = (email) => `u/${email.toLowerCase()}`;
+const getUser = (email) => getJSON('users', userKey(email));
+const saveUser = (u) => putJSON('users', userKey(u.email), u);
+
+function cleanUser(u) {
+  if (!u) return null;
+  const { passHash, ...rest } = u;
+  return { ...rest, subscription: activeSub(u) };
+}
+
+function activeSub(u) {
+  if (!u?.subscription) return null;
+  return new Date(u.subscription.expiresAt).getTime() > Date.now() ? u.subscription : null;
+}
+
+function canAccess(auth, user, course) {
+  if (auth?.role === 'admin') return true;
+  if (!user) return false;
+  if (activeSub(user)) return true;
+  return (user.purchases || []).includes(course.id);
+}
+
+function courseStats(c) {
+  const lessons = (c.modules || []).flatMap((m) => m.lessons || []);
+  return {
+    modules: (c.modules || []).length,
+    lessons: lessons.length,
+    minutes: lessons.reduce((a, l) => a + (Number(l.duration) || 0), 0),
+  };
+}
+
+function courseSummary(c, settings) {
+  return {
+    id: c.id, slug: c.slug, title: c.title, subtitle: c.subtitle, cover: c.cover,
+    level: c.level, category: c.category, published: !!c.published,
+    price: Number(c.price) || settings.prices.course,
+    order: c.order || 0, stats: courseStats(c), updatedAt: c.updatedAt,
+  };
+}
+
+function coursePublic(c, settings, access) {
+  return {
+    ...courseSummary(c, settings),
+    description: c.description,
+    outcomes: c.outcomes || [],
+    access,
+    modules: (c.modules || []).map((m) => ({
+      id: m.id,
+      title: m.title,
+      lessons: (m.lessons || []).map((l) => {
+        const open = access || !!l.preview;
+        const base = { id: l.id, title: l.title, duration: Number(l.duration) || 0, preview: !!l.preview, locked: !open };
+        return open ? { ...base, videoUrl: l.videoUrl || '', content: l.content || '', resources: l.resources || [] } : base;
+      }),
+    })),
+  };
+}
+
+function slugify(s) {
+  return String(s || 'curso')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    .slice(0, 60) || 'curso';
+}
+
+async function uniqueSlug(title, ignoreId) {
+  const all = await listJSON('courses');
+  const base = slugify(title);
+  let slug = base;
+  let n = 2;
+  while (all.some((c) => c.slug === slug && c.id !== ignoreId)) slug = `${base}-${n++}`;
+  return slug;
+}
+
+function normalizeCourse(input, existing = {}) {
+  const str = (v, max = 5000) => String(v ?? '').slice(0, max);
+  return {
+    ...existing,
+    title: str(input.title, 140).trim() || 'Curso sin título',
+    subtitle: str(input.subtitle, 240),
+    description: str(input.description, 20000),
+    outcomes: Array.isArray(input.outcomes) ? input.outcomes.map((o) => str(o, 200)).filter(Boolean).slice(0, 20) : [],
+    cover: str(input.cover, 1000),
+    level: str(input.level, 40),
+    category: str(input.category, 60),
+    price: Math.max(0, Number(input.price) || 0),
+    order: Number(input.order) || 0,
+    published: !!input.published,
+    modules: (Array.isArray(input.modules) ? input.modules : []).slice(0, 100).map((m) => ({
+      id: m.id || id('m_'),
+      title: str(m.title, 140) || 'Módulo',
+      lessons: (Array.isArray(m.lessons) ? m.lessons : []).slice(0, 200).map((l) => ({
+        id: l.id || id('l_'),
+        title: str(l.title, 160) || 'Lección',
+        videoUrl: str(l.videoUrl, 1000).trim(),
+        duration: Math.max(0, Number(l.duration) || 0),
+        preview: !!l.preview,
+        content: str(l.content, 50000),
+        resources: (Array.isArray(l.resources) ? l.resources : [])
+          .map((r) => ({ label: str(r.label, 120), url: str(r.url, 1000) }))
+          .filter((r) => r.url)
+          .slice(0, 30),
+      })),
+    })),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function parseDataUrl(dataUrl, allowed) {
+  const m = /^data:([\w/+.-]+);base64,(.+)$/s.exec(dataUrl || '');
+  if (!m) throw new HttpError(400, 'Archivo inválido');
+  const type = m[1].toLowerCase();
+  if (!allowed.includes(type)) throw new HttpError(400, 'Tipo de archivo no permitido');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > MAX_UPLOAD) throw new HttpError(413, 'El archivo supera 4.5 MB');
+  return { type, buf };
+}
+
+const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
+const IMAGES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+async function saveFile(storeName, key, dataUrl, allowed) {
+  const { type, buf } = parseDataUrl(dataUrl, allowed);
+  const s = await store(storeName);
+  const full = `${key}.${EXT[type]}`;
+  await s.set(full, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), { metadata: { contentType: type } });
+  return full;
+}
+
+async function serveFile(storeName, key) {
+  const s = await store(storeName);
+  const res = await s.getWithMetadata(key, { type: 'arrayBuffer' });
+  if (!res) throw new HttpError(404, 'Archivo no encontrado');
+  return new Response(res.data, {
+    headers: {
+      'Content-Type': res.metadata?.contentType || 'application/octet-stream',
+      'Cache-Control': storeName === 'files' ? 'public, max-age=31536000, immutable' : 'private, no-store',
+    },
+  });
+}
+
+function applyGrant(user, plan, courseId) {
+  if (plan === 'course') {
+    user.purchases = Array.from(new Set([...(user.purchases || []), courseId]));
+  } else {
+    const current = activeSub(user);
+    const start = current ? new Date(current.expiresAt).getTime() : Date.now();
+    // Si sube de basic a premium se mantiene la fecha restante y se actualiza el plan
+    const plans = { basic: 1, premium: 2 };
+    const finalPlan = current && plans[current.plan] > plans[plan] ? current.plan : plan;
+    user.subscription = {
+      plan: finalPlan,
+      startedAt: current?.startedAt || new Date().toISOString(),
+      expiresAt: new Date(start + YEAR_MS).toISOString(),
+    };
+  }
+  return user;
+}
+
+// ---------- router ----------
+
+async function route(req) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+  const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const method = req.method;
+
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const auth = verifyToken(token);
+  const body = async () => {
+    try { return await req.json(); } catch { throw new HttpError(400, 'Solicitud inválida'); }
+  };
+  const requireUser = () => { if (!auth) throw new HttpError(401, 'Inicia sesión para continuar'); return auth; };
+  const requireAdmin = () => { if (auth?.role !== 'admin') throw new HttpError(403, 'Solo para administradores'); return auth; };
+
+  const [a, b, c, d] = seg;
+
+  // ----- público -----
+  if (a === 'health') return json({ ok: true, secret: secretConfigured() });
+
+  if (a === 'config' && method === 'GET') {
+    const s = await getSettings();
+    return json({
+      siteName: s.siteName, tagline: s.tagline, prices: s.prices, copRate: s.copRate,
+      brebKey: s.brebKey, brebKeyType: s.brebKeyType, brebHolder: s.brebHolder, brebBank: s.brebBank,
+      qr: s.qr, whatsapp: s.whatsapp, supportEmail: s.supportEmail, approvalHours: s.approvalHours,
+    });
+  }
+
+  if (a === 'files' && b && method === 'GET') return serveFile('files', b);
+
+  if (a === 'courses' && method === 'GET') {
+    const settings = await getSettings();
+    const all = await listJSON('courses');
+    const isAdmin = auth?.role === 'admin';
+    if (!b) {
+      const list = all.filter((x) => x.published || isAdmin)
+        .sort((x, y) => (x.order || 0) - (y.order || 0) || String(y.createdAt).localeCompare(String(x.createdAt)))
+        .map((x) => courseSummary(x, settings));
+      return json(list);
+    }
+    const course = all.find((x) => x.slug === b || x.id === b);
+    if (!course || (!course.published && !isAdmin)) throw new HttpError(404, 'Curso no encontrado');
+    const user = auth && auth.role !== 'admin' ? await getUser(auth.sub) : null;
+    const access = canAccess(auth, user, course);
+    const out = coursePublic(course, settings, access);
+    if (auth) {
+      const prog = (await getJSON('progress', auth.sub.toLowerCase())) || {};
+      out.progress = prog[course.id] || [];
+    }
+    return json(out);
+  }
+
+  // ----- auth -----
+  if (a === 'auth' && b === 'register' && method === 'POST') {
+    if (!secretConfigured()) throw new HttpError(500, 'Falta configurar AUTH_SECRET en Netlify');
+    const { name, email, password, phone } = await body();
+    const em = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new HttpError(400, 'Correo inválido');
+    if (String(password || '').length < 8) throw new HttpError(400, 'La contraseña debe tener al menos 8 caracteres');
+    if (!String(name || '').trim()) throw new HttpError(400, 'Escribe tu nombre');
+    if (em === adminCredentials().email) throw new HttpError(400, 'Ese correo está reservado');
+    if (await getUser(em)) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Inicia sesión.');
+    const user = {
+      id: id('u_'), email: em, name: String(name).trim().slice(0, 80), phone: String(phone || '').slice(0, 30),
+      passHash: hashPassword(String(password)), role: 'user', purchases: [], subscription: null,
+      createdAt: new Date().toISOString(),
+    };
+    await saveUser(user);
+    return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
+  }
+
+  if (a === 'auth' && b === 'login' && method === 'POST') {
+    if (!secretConfigured()) throw new HttpError(500, 'Falta configurar AUTH_SECRET en Netlify');
+    const { email, password } = await body();
+    const em = String(email || '').trim().toLowerCase();
+    const admin = adminCredentials();
+    if (admin.email && admin.password && em === admin.email) {
+      if (!safeEqual(password || '', admin.password)) throw new HttpError(401, 'Correo o contraseña incorrectos');
+      return json({ token: signToken({ sub: em, role: 'admin' }), user: { email: em, name: 'Administrador', role: 'admin' } });
+    }
+    const user = await getUser(em);
+    if (!user || !verifyPassword(String(password || ''), user.passHash)) throw new HttpError(401, 'Correo o contraseña incorrectos');
+    return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
+  }
+
+  if (a === 'me' && method === 'GET') {
+    requireUser();
+    if (auth.role === 'admin') return json({ email: auth.sub, name: 'Administrador', role: 'admin', purchases: [], subscription: { plan: 'premium', expiresAt: null } });
+    const user = await getUser(auth.sub);
+    if (!user) throw new HttpError(401, 'Sesión inválida');
+    return json(cleanUser(user));
+  }
+
+  if (a === 'me' && method === 'PUT') {
+    requireUser();
+    if (auth.role === 'admin') throw new HttpError(400, 'El admin se configura con variables de entorno');
+    const user = await getUser(auth.sub);
+    const { name, phone, password, currentPassword } = await body();
+    if (name) user.name = String(name).trim().slice(0, 80);
+    if (phone !== undefined) user.phone = String(phone).slice(0, 30);
+    if (password) {
+      if (!verifyPassword(String(currentPassword || ''), user.passHash)) throw new HttpError(400, 'La contraseña actual no coincide');
+      if (String(password).length < 8) throw new HttpError(400, 'La nueva contraseña debe tener al menos 8 caracteres');
+      user.passHash = hashPassword(String(password));
+    }
+    await saveUser(user);
+    return json(cleanUser(user));
+  }
+
+  // ----- órdenes del usuario -----
+  if (a === 'orders' && method === 'POST') {
+    requireUser();
+    if (auth.role === 'admin') throw new HttpError(400, 'El admin ya tiene acceso total');
+    const user = await getUser(auth.sub);
+    if (!user) throw new HttpError(401, 'Sesión inválida');
+    const settings = await getSettings();
+    const { plan, courseId, reference, payerName, proof } = await body();
+    if (!PLANS.includes(plan)) throw new HttpError(400, 'Plan inválido');
+    let course = null;
+    if (plan === 'course') {
+      course = await getJSON('courses', courseId || '');
+      if (!course || !course.published) throw new HttpError(400, 'Curso no disponible');
+      if (canAccess(auth, user, course)) throw new HttpError(400, 'Ya tienes acceso a este curso');
+    }
+    if (String(reference || '').trim().length < 4) throw new HttpError(400, 'Escribe el número de comprobante de la transferencia');
+    if (!String(payerName || '').trim()) throw new HttpError(400, 'Escribe el nombre del titular que hizo el pago');
+    const amountUsd = plan === 'course' ? (Number(course.price) || settings.prices.course) : settings.prices[plan];
+    const order = {
+      id: id('o_'),
+      code: 'SGA-' + Date.now().toString(36).toUpperCase().slice(-6),
+      userEmail: user.email, userName: user.name, plan,
+      courseId: course?.id || null, courseTitle: course?.title || null,
+      amountUsd, amountCop: Math.round(amountUsd * (Number(settings.copRate) || 0)),
+      reference: String(reference).trim().slice(0, 80),
+      payerName: String(payerName).trim().slice(0, 120),
+      proofKey: null, status: 'pending', note: '',
+      method: 'breb', createdAt: new Date().toISOString(),
+    };
+    if (proof) order.proofKey = await saveFile('proofs', order.id, proof, [...IMAGES, 'application/pdf']);
+    await putJSON('orders', order.id, order);
+    return json(order, 201);
+  }
+
+  if (a === 'orders' && method === 'GET') {
+    requireUser();
+    const all = await listJSON('orders');
+    return json(all.filter((o) => o.userEmail === auth.sub).sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+  }
+
+  // ----- progreso -----
+  if (a === 'progress' && method === 'POST') {
+    requireUser();
+    const { courseId, lessonId, done } = await body();
+    const course = await getJSON('courses', courseId || '');
+    if (!course) throw new HttpError(404, 'Curso no encontrado');
+    const user = auth.role === 'admin' ? null : await getUser(auth.sub);
+    if (!canAccess(auth, user, course)) throw new HttpError(403, 'No tienes acceso a este curso');
+    const key = auth.sub.toLowerCase();
+    const prog = (await getJSON('progress', key)) || {};
+    const set = new Set(prog[courseId] || []);
+    done ? set.add(lessonId) : set.delete(lessonId);
+    prog[courseId] = [...set];
+    await putJSON('progress', key, prog);
+    return json({ progress: prog[courseId] });
+  }
+
+  if (a === 'progress' && method === 'GET') {
+    requireUser();
+    return json((await getJSON('progress', auth.sub.toLowerCase())) || {});
+  }
+
+  // ----- admin -----
+  if (a === 'admin') {
+    requireAdmin();
+
+    if (b === 'stats' && method === 'GET') {
+      const [users, orders, courses] = await Promise.all([listJSON('users'), listJSON('orders'), listJSON('courses')]);
+      const approved = orders.filter((o) => o.status === 'approved');
+      return json({
+        users: users.length,
+        activeSubs: users.filter((u) => activeSub(u)).length,
+        premium: users.filter((u) => activeSub(u)?.plan === 'premium').length,
+        pending: orders.filter((o) => o.status === 'pending').length,
+        revenueUsd: approved.reduce((s, o) => s + (o.amountUsd || 0), 0),
+        revenueCop: approved.reduce((s, o) => s + (o.amountCop || 0), 0),
+        courses: courses.length,
+        published: courses.filter((x) => x.published).length,
+      });
+    }
+
+    if (b === 'upload' && method === 'POST') {
+      const { dataUrl } = await body();
+      const key = await saveFile('files', id('f_'), dataUrl, IMAGES);
+      return json({ key, url: `/api/files/${encodeURIComponent(key)}` });
+    }
+
+    if (b === 'proofs' && c && method === 'GET') return serveFile('proofs', c);
+
+    if (b === 'courses') {
+      if (!c && method === 'GET') {
+        const settings = await getSettings();
+        const all = await listJSON('courses');
+        return json(all.sort((x, y) => (x.order || 0) - (y.order || 0)).map((x) => courseSummary(x, settings)));
+      }
+      if (!c && method === 'POST') {
+        const input = await body();
+        const data = input.sample ? sampleCourse() : input;
+        const course = normalizeCourse(data, { id: id('c_'), createdAt: new Date().toISOString() });
+        course.slug = await uniqueSlug(course.title);
+        await putJSON('courses', course.id, course);
+        return json(course, 201);
+      }
+      const existing = c ? await getJSON('courses', c) : null;
+      if (!existing) throw new HttpError(404, 'Curso no encontrado');
+      if (method === 'GET') return json(existing);
+      if (method === 'PUT') {
+        const course = normalizeCourse(await body(), existing);
+        course.slug = await uniqueSlug(course.title, course.id);
+        await putJSON('courses', course.id, course);
+        return json(course);
+      }
+      if (method === 'DELETE') {
+        await del('courses', c);
+        return json({ ok: true });
+      }
+    }
+
+    if (b === 'orders') {
+      if (!c && method === 'GET') {
+        const all = await listJSON('orders');
+        return json(all.sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+      }
+      const order = await getJSON('orders', c || '');
+      if (!order) throw new HttpError(404, 'Orden no encontrada');
+      if (method === 'POST' && (d === 'approve' || d === 'reject')) {
+        if (order.status !== 'pending') throw new HttpError(400, 'Esta orden ya fue revisada');
+        const { note } = await body().catch(() => ({}));
+        if (d === 'approve') {
+          const user = await getUser(order.userEmail);
+          if (!user) throw new HttpError(404, 'El usuario ya no existe');
+          applyGrant(user, order.plan, order.courseId);
+          await saveUser(user);
+        }
+        order.status = d === 'approve' ? 'approved' : 'rejected';
+        order.note = String(note || '').slice(0, 300);
+        order.reviewedAt = new Date().toISOString();
+        await putJSON('orders', order.id, order);
+        return json(order);
+      }
+    }
+
+    if (b === 'users') {
+      if (!c && method === 'GET') {
+        const all = await listJSON('users');
+        return json(all.map(cleanUser).sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+      }
+      const user = await getUser(c || '');
+      if (!user) throw new HttpError(404, 'Usuario no encontrado');
+      if (d === 'access' && method === 'POST') {
+        const { action, courseId } = await body();
+        if (action === 'course') {
+          if (!(await getJSON('courses', courseId || ''))) throw new HttpError(400, 'Curso inválido');
+          applyGrant(user, 'course', courseId);
+        } else if (action === 'basic' || action === 'premium') {
+          applyGrant(user, action);
+        } else if (action === 'revoke-sub') {
+          user.subscription = null;
+        } else if (action === 'revoke-course') {
+          user.purchases = (user.purchases || []).filter((x) => x !== courseId);
+        } else throw new HttpError(400, 'Acción inválida');
+        await saveUser(user);
+        return json(cleanUser(user));
+      }
+      if (method === 'DELETE') {
+        await del('users', userKey(user.email));
+        await del('progress', user.email);
+        return json({ ok: true });
+      }
+    }
+
+    if (b === 'settings') {
+      if (method === 'GET') return json(await getSettings());
+      if (method === 'PUT') {
+        const input = await body();
+        const cur = await getSettings();
+        const str = (v, max = 300) => String(v ?? '').slice(0, max);
+        const next = {
+          ...cur,
+          siteName: str(input.siteName, 60) || cur.siteName,
+          tagline: str(input.tagline, 200),
+          brebKey: str(input.brebKey, 80).trim(),
+          brebKeyType: str(input.brebKeyType, 40),
+          brebHolder: str(input.brebHolder, 120),
+          brebBank: str(input.brebBank, 80),
+          qr: str(input.qr, 500),
+          copRate: Math.max(0, Number(input.copRate) || 0),
+          prices: {
+            course: Math.max(0, Number(input.prices?.course) || 0),
+            basic: Math.max(0, Number(input.prices?.basic) || 0),
+            premium: Math.max(0, Number(input.prices?.premium) || 0),
+          },
+          mentorshipUrl: str(input.mentorshipUrl, 500),
+          whatsapp: str(input.whatsapp, 30),
+          supportEmail: str(input.supportEmail, 120),
+          approvalHours: Math.max(1, Number(input.approvalHours) || 12),
+        };
+        await putJSON('settings', 'site', next);
+        return json(next);
+      }
+    }
+  }
+
+  // ----- mentoría (solo premium) -----
+  if (a === 'mentorship' && method === 'GET') {
+    requireUser();
+    const user = auth.role === 'admin' ? null : await getUser(auth.sub);
+    const sub = auth.role === 'admin' ? { plan: 'premium' } : activeSub(user);
+    if (sub?.plan !== 'premium') throw new HttpError(403, 'La mentoría 1:1 es parte del plan Premium');
+    const s = await getSettings();
+    return json({ url: s.mentorshipUrl, whatsapp: s.whatsapp });
+  }
+
+  throw new HttpError(404, 'Ruta no encontrada');
+}
