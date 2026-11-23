@@ -231,6 +231,9 @@ select:focus-visible, textarea:focus-visible, summary:focus-visible {
   position: relative; display: grid; place-items: center; overflow: hidden;
 }
 .cover-fallback {
+  /* position + overflow: el ::before de estrellas debe quedar dentro de la
+     portada; sin esto, en la miniatura del admin cubría la página y bloqueaba clics */
+  position: relative; overflow: hidden;
   background: radial-gradient(500px 220px at 30% 0%, #3E7BFF 0%, #1B2E66 55%, #070D22 100%);
   color: #fff; padding: 20px; text-align: center;
 }
@@ -506,6 +509,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .footer-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: .88rem; font-weight: 600; }
 .footer-links a { color: var(--text-2); }
 .footer .copy { grid-column: 1 / -1; margin: 0; }
+
+/* Las columnas de grid no deben crecer por contenido ancho (tablas, videos):
+   así la tabla usa su propio scroll y la página no se desborda */
+.admin > *, .checkout > *, .course-layout > *, .classroom > * { min-width: 0; }
 
 /* ========== Responsive ========== */
 @media (max-width: 960px) {
