@@ -143,7 +143,14 @@ async function cursos(root) {
   const list = await api('/admin/courses');
   root.innerHTML = `
     <div class="row between"><h1 style="font-size:1.7rem;margin:0">Cursos</h1>
-      <div class="row"><button class="btn btn-ghost btn-sm" id="sample">${icon('zap')} Curso de ejemplo</button><button class="btn btn-primary btn-sm" id="newCourse">${icon('plus')} Nuevo curso</button></div></div>
+      <div class="menu" id="createMenu">
+        <button class="btn btn-primary btn-sm" id="newCourse" aria-haspopup="true" aria-expanded="false">${icon('plus')} Nuevo curso ${icon('down')}</button>
+        <div class="menu-panel" role="menu">
+          <button role="menuitem" data-create="blank">${icon('edit')} Curso en blanco</button>
+          <button role="menuitem" data-create="json">${icon('file')} Importar desde JSON</button>
+          <button role="menuitem" data-create="sample">${icon('zap')} Curso de ejemplo</button>
+        </div>
+      </div></div>
     <p class="muted" style="margin-top:8px">Organiza cada curso en módulos y lecciones. Los videos se pegan como enlace de YouTube (no listado), Vimeo, Loom, Drive o MP4.</p>
     ${list.length ? `<div class="table-wrap" style="margin-top:16px"><table class="table">
       <thead><tr><th></th><th>Curso</th><th>Contenido</th><th>Precio</th><th>Estado</th><th></th></tr></thead>
@@ -167,13 +174,155 @@ async function cursos(root) {
       go(`/admin/curso/${c.id}`);
     } catch (e) { toast(e.message, 'err'); }
   };
-  root.querySelector('#newCourse').addEventListener('click', () => create({ title: 'Nuevo curso', price: session.config.prices.course, modules: [{ title: 'Módulo 1', lessons: [{ title: 'Lección 1' }] }] }));
-  root.querySelector('#sample').addEventListener('click', () => create({ sample: true }));
+  const menu = root.querySelector('#createMenu');
+  const toggleMenu = (open) => {
+    menu.classList.toggle('open', open);
+    menu.querySelector('#newCourse').setAttribute('aria-expanded', String(open));
+  };
+  menu.querySelector('#newCourse').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(!menu.classList.contains('open')); });
+  const onDocClick = () => {
+    if (!document.body.contains(menu)) return document.removeEventListener('click', onDocClick);
+    toggleMenu(false);
+  };
+  document.addEventListener('click', onDocClick);
+  menu.querySelectorAll('[data-create]').forEach((b) => b.addEventListener('click', () => {
+    toggleMenu(false);
+    const kind = b.dataset.create;
+    if (kind === 'blank') create({ title: 'Nuevo curso', price: session.config.prices.course, modules: [{ title: 'Módulo 1', lessons: [{ title: 'Lección 1' }] }] });
+    if (kind === 'sample') create({ sample: true });
+    if (kind === 'json') importJsonModal(create);
+  }));
   root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmDialog('Eliminar curso', `Se eliminará "${b.dataset.title}" de forma permanente. Los estudiantes que lo compraron perderán acceso.`, 'Eliminar', true))) return;
     try { await api(`/admin/courses/${b.dataset.del}`, { method: 'DELETE' }); toast('Curso eliminado'); cursos(root); }
     catch (e) { toast(e.message, 'err'); }
   }));
+}
+
+// ---------------- Importar curso desde JSON ----------------
+// Formato: sg-academy/course@1 (lo genera el skill "sg-academy-course-json").
+// Acepta el objeto del curso directo o envuelto en { "course": {...} }, y
+// también texto con bloque ```json```. Los ids se ignoran: el servidor crea nuevos.
+const str = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
+
+export function parseCourseJson(text) {
+  const clean = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  if (!clean) throw new Error('Pega el JSON del curso o sube un archivo .json');
+  let data;
+  try { data = JSON.parse(clean); } catch (e) { throw new Error(`El JSON no es válido: ${e.message}`); }
+  if (data && typeof data === 'object' && data.course && typeof data.course === 'object') data = data.course;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El JSON debe ser un objeto con los datos del curso');
+
+  const errors = [];
+  const warnings = [];
+  if (!str(data.title)) errors.push('Falta "title" (título del curso).');
+  if (!Array.isArray(data.modules) || !data.modules.length) errors.push('Falta "modules": debe ser una lista con al menos un módulo.');
+
+  const modules = (Array.isArray(data.modules) ? data.modules : []).map((m, mi) => {
+    if (!m || typeof m !== 'object') { errors.push(`El módulo ${mi + 1} no es un objeto.`); return null; }
+    if (!str(m.title)) errors.push(`El módulo ${mi + 1} no tiene "title".`);
+    if (!Array.isArray(m.lessons) || !m.lessons.length) errors.push(`El módulo ${mi + 1} ("${str(m.title)}") no tiene "lessons".`);
+    return {
+      title: str(m.title),
+      lessons: (Array.isArray(m.lessons) ? m.lessons : []).map((l, li) => {
+        const where = `M${mi + 1} L${li + 1}`;
+        if (!l || typeof l !== 'object') { errors.push(`La lección ${where} no es un objeto.`); return null; }
+        if (!str(l.title)) errors.push(`La lección ${where} no tiene "title".`);
+        const videoUrl = str(l.videoUrl);
+        if (videoUrl && !/^https?:\/\//i.test(videoUrl)) warnings.push(`${where}: "videoUrl" no parece un enlace (${videoUrl.slice(0, 40)}).`);
+        const resources = (Array.isArray(l.resources) ? l.resources : []).map((r) => {
+          if (typeof r === 'string') {
+            const [label, ...rest] = r.split('|');
+            const url = rest.length ? rest.join('|').trim() : label.trim();
+            return { label: rest.length ? label.trim() : url, url };
+          }
+          return { label: str(r?.label) || str(r?.url), url: str(r?.url) };
+        }).filter((r) => r.url);
+        return {
+          title: str(l.title),
+          videoUrl,
+          duration: Math.max(0, Math.round(Number(l.duration) || 0)),
+          preview: l.preview === true,
+          content: str(l.content),
+          resources,
+        };
+      }).filter(Boolean),
+    };
+  }).filter(Boolean);
+
+  if (errors.length) throw Object.assign(new Error(errors.slice(0, 8).join('\n')), { list: errors });
+
+  const lessons = modules.flatMap((m) => m.lessons);
+  const noVideo = lessons.filter((l) => !l.videoUrl).length;
+  if (noVideo) warnings.push(`${noVideo} de ${lessons.length} lecciones no tienen video. Puedes agregarlos después en el editor.`);
+  if (!lessons.some((l) => l.preview)) warnings.push('Ninguna lección es clase gratis ("preview": true). Recomendado marcar la primera.');
+  if (data.published === true) warnings.push('El JSON viene como publicado: se verá en el marketplace apenas lo crees.');
+
+  const course = {
+    title: str(data.title),
+    subtitle: str(data.subtitle),
+    description: str(data.description),
+    outcomes: (Array.isArray(data.outcomes) ? data.outcomes : []).map(str).filter(Boolean),
+    cover: /^https?:\/\//i.test(str(data.cover)) ? str(data.cover) : '',
+    level: str(data.level),
+    category: str(data.category),
+    price: Number(data.price) > 0 ? Number(data.price) : session.config.prices.course,
+    published: data.published === true,
+    modules,
+  };
+  return { course, warnings, stats: { modules: modules.length, lessons: lessons.length, minutes: lessons.reduce((a, l) => a + l.duration, 0) } };
+}
+
+function importJsonModal(create) {
+  let parsed = null;
+  modal(`
+    <h3>Importar curso desde JSON</h3>
+    <p class="muted" style="font-size:.88rem">Pega el JSON que genera el skill <strong>sg-academy-course-json</strong> o sube el archivo. El curso se crea como borrador (a menos que el JSON diga lo contrario) y luego lo ajustas en el editor.</p>
+    <div class="field">
+      <textarea class="input" id="jsonText" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:.8rem" placeholder='{ "title": "Mi curso", "modules": [ { "title": "Módulo 1", "lessons": [ { "title": "Lección 1", "videoUrl": "https://youtu.be/..." } ] } ] }'></textarea>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <label class="btn btn-ghost btn-sm">${icon('upload')} Subir .json<input type="file" accept=".json,application/json,text/plain" hidden id="jsonFile" /></label>
+      <button class="btn btn-soft btn-sm" id="jsonCheck">${icon('check')} Validar</button>
+    </div>
+    <div id="jsonResult"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" id="jsonCreate" disabled>Crear curso</button></div>`,
+  (m, close) => {
+    const ta = m.querySelector('#jsonText');
+    const out = m.querySelector('#jsonResult');
+    const createBtn = m.querySelector('#jsonCreate');
+    const check = () => {
+      parsed = null;
+      createBtn.disabled = true;
+      try {
+        parsed = parseCourseJson(ta.value);
+        const { course, warnings, stats } = parsed;
+        out.innerHTML = `<div class="notice">
+          <strong>${esc(course.title)}</strong><br>
+          ${stats.modules} módulos · ${stats.lessons} lecciones · ${minutes(stats.minutes)} · ${usd(course.price)} · ${course.published ? 'Publicado' : 'Borrador'}
+          ${warnings.length ? `<ul style="margin:8px 0 0;padding-left:18px">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+        </div>`;
+        createBtn.disabled = false;
+      } catch (e) {
+        out.innerHTML = `<div class="notice warn" style="white-space:pre-line"><strong>No se puede importar:</strong>\n${esc(e.message)}</div>`;
+      }
+    };
+    ta.addEventListener('input', () => { createBtn.disabled = true; out.innerHTML = ''; });
+    m.querySelector('#jsonCheck').addEventListener('click', check);
+    m.querySelector('#jsonFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (f.size > 2 * 1024 * 1024) return toast('El archivo pesa más de 2 MB', 'err');
+      ta.value = await f.text();
+      check();
+    });
+    createBtn.addEventListener('click', async () => {
+      if (!parsed) return;
+      createBtn.disabled = true; createBtn.textContent = 'Creando...';
+      close();
+      await create(parsed.course);
+    });
+  });
 }
 
 // ---------------- Editor de curso ----------------
@@ -192,7 +341,8 @@ async function editor(root, courseId) {
   const paint = () => {
     root.innerHTML = `
       <div class="row between"><a href="#/admin/cursos" class="muted" style="font-weight:600;font-size:.85rem">${icon('left')} Cursos</a>
-        <a class="btn btn-ghost btn-sm" href="#/curso/${esc(c.slug)}" target="_blank">${icon('eye')} Ver como estudiante</a></div>
+        <div class="row"><button class="btn btn-ghost btn-sm" data-act="export">${icon('file')} Exportar JSON</button>
+        <a class="btn btn-ghost btn-sm" href="#/curso/${esc(c.slug)}" target="_blank">${icon('eye')} Ver como estudiante</a></div></div>
       <h1 style="font-size:1.6rem;margin-top:12px">Editar curso</h1>
 
       <div class="card" style="margin-top:12px">
@@ -304,6 +454,24 @@ async function editor(root, courseId) {
       if (act === 'addLesson') {
         const l = { id: 'tmp_' + Math.random().toString(36).slice(2, 8), title: `Lección ${c.modules[mi].lessons.length + 1}`, videoUrl: '', duration: 0, preview: false, content: '', resources: [] };
         c.modules[mi].lessons.push(l); open.add(l.id);
+      }
+      if (act === 'export') {
+        const out = {
+          format: 'sg-academy/course@1',
+          title: c.title, subtitle: c.subtitle, description: c.description, outcomes: c.outcomes || [],
+          cover: c.cover, level: c.level, category: c.category, price: Number(c.price) || 0, published: !!c.published,
+          modules: c.modules.map((m) => ({ title: m.title, lessons: m.lessons.map((l) => ({
+            title: l.title, videoUrl: l.videoUrl || '', duration: Number(l.duration) || 0, preview: !!l.preview,
+            content: l.content || '', resources: l.resources || [],
+          })) })),
+        };
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+        a.download = `${c.slug || 'curso'}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        if (dirty) toast('Exportado. Ojo: incluye cambios sin guardar.');
+        return;
       }
       if (act === 'toggle') { const k = lessonKey(mi, li); open.has(k) ? open.delete(k) : open.add(k); paint(); return; }
       if (act === 'lUp') move(c.modules[mi].lessons, li, -1);

@@ -49,6 +49,23 @@ Abre http://localhost:8888. Admin local: `admin@local.test` / `admin123`. Los da
 4. Marca la primera lección como **Clase gratis** para que funcione como gancho.
 5. Activa **Publicado** y guarda.
 
+## Importar cursos desde JSON
+
+En **Admin > Cursos > Nuevo curso > Importar desde JSON** pegas o subes un archivo con el formato `sg-academy/course@1`, lo validas y se crea como borrador. El skill de Claude Code `sg-academy-course-json` genera ese JSON a partir de un temario, guion o lista de videos. En el editor de cada curso, **Exportar JSON** descarga el curso en el mismo formato para editarlo y volver a importarlo.
+
+Estructura mínima:
+
+```json
+{
+  "title": "Mi curso",
+  "modules": [
+    { "title": "Módulo 1", "lessons": [ { "title": "Lección 1", "videoUrl": "https://youtu.be/...", "duration": 8, "preview": true } ] }
+  ]
+}
+```
+
+Campos opcionales del curso: `subtitle`, `description` (markdown simple), `outcomes` (lista), `cover` (URL https), `level`, `category`, `price` (USD), `published`. De cada lección: `content` y `resources` (`[{ "label", "url" }]`). Los `id` se ignoran.
+
 ## Notas
 
 - Los enlaces de video solo se envían a quien tiene acceso, pero un video de YouTube no listado sigue siendo visible para quien tenga el enlace. Para mayor protección usa Vimeo con privacidad por dominio.
