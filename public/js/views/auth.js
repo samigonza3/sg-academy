@@ -1,6 +1,6 @@
 import { api, session, loadMe } from '../api.js';
 import { toast, stars } from '../ui.js';
-import { go, refreshPending } from '../app.js';
+import { go, refreshPending, parseHash } from '../app.js';
 
 export function authFormHtml(mode) {
   return `
@@ -17,6 +17,52 @@ export function authFormHtml(mode) {
       <button class="btn btn-primary btn-block btn-lg" type="submit">${mode === 'login' ? 'Ingresar' : 'Crear mi cuenta'}</button>
       <div class="form-status" role="status"></div>
     </form>`;
+}
+
+// A dónde volver después de confirmar la cuenta (el checkout, por ejemplo)
+function returnPath() {
+  const { path, query } = parseHash();
+  if (path === '/registro' || path === '/ingresar') return query.next || '/precios';
+  return path;
+}
+
+// Pantalla del enlace que llega por correo
+export async function verifyView(el, query) {
+  if (session.me) return go('/aula');
+  el.innerHTML = `
+    <section class="auth-wrap"><canvas data-stars></canvas>
+      <div class="card auth-card">
+        <h1>Confirma tu cuenta</h1>
+        <p class="muted">Escribe la contraseña que elegiste al registrarte.</p>
+        <form data-verify novalidate>
+          <div class="field"><label for="v-pass">Contraseña</label><input class="input" id="v-pass" name="password" type="password" autocomplete="current-password" required /></div>
+          <button class="btn btn-primary btn-block btn-lg" type="submit">Confirmar mi cuenta</button>
+          <div class="form-status" role="status"></div>
+        </form>
+        <p class="muted" style="margin-top:14px"><a href="#/registro">Crear la cuenta de nuevo</a> · <a href="#/ingresar">Ingresar</a></p>
+      </div>
+    </section>`;
+  stars(el.querySelector('[data-stars]'));
+  const form = el.querySelector('[data-verify]');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const st = form.querySelector('.form-status');
+    const btn = form.querySelector('button[type=submit]');
+    st.className = 'form-status';
+    st.textContent = '';
+    btn.disabled = true;
+    try {
+      const res = await api('/auth/verify', { method: 'POST', body: { token: query.token || '', password: form.elements.password.value } });
+      session.token = res.token;
+      await loadMe();
+      toast('Cuenta creada', 'ok');
+      go(res.next || '/precios');
+    } catch (err) {
+      st.className = 'form-status err';
+      st.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
 }
 
 // Monta el formulario de auth dentro de un contenedor; llama onDone cuando hay sesión
@@ -42,7 +88,14 @@ export function mountAuthForm(root, initialMode, onDone) {
     const label = btn.textContent;
     btn.textContent = 'Un momento...';
     try {
+      if (mode !== 'login') data.next = returnPath();
       const res = await api(mode === 'login' ? '/auth/login' : '/auth/register', { method: 'POST', body: data });
+      if (res.pending) {
+        form.reset();
+        st.className = 'form-status ok';
+        st.textContent = res.message;
+        return;
+      }
       session.token = res.token;
       await loadMe();
       toast(mode === 'login' ? `Hola de nuevo, ${session.me?.name?.split(' ')[0] || ''}` : 'Cuenta creada', 'ok');

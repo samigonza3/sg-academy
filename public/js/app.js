@@ -6,7 +6,7 @@ import { pricingView } from './views/pricing.js';
 import { courseView } from './views/course.js';
 import { classroomView } from './views/classroom.js';
 import { checkoutView } from './views/checkout.js';
-import { authView } from './views/auth.js';
+import { authView, verifyView } from './views/auth.js';
 import { accountView } from './views/account.js';
 import { mentorshipView } from './views/mentorship.js';
 import { adminView } from './views/admin.js';
@@ -22,6 +22,7 @@ const routes = [
   [/^\/checkout\/(course|basic|premium)(?:\/([^/]+))?$/, checkoutView],
   [/^\/ingresar$/, (el, p, q) => authView(el, 'login', q)],
   [/^\/registro$/, (el, p, q) => authView(el, 'register', q)],
+  [/^\/verificar$/, (el, p, q) => verifyView(el, q)],
   [/^\/cuenta$/, accountView],
   [/^\/mentoria$/, mentorshipView],
   [/^\/admin(?:\/([a-z]+))?(?:\/([^/]+))?$/, adminView],

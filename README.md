@@ -22,6 +22,7 @@ Plataforma de cursos estilo comunidad (inspirada en Skool) con marketplace, plan
    - `ADMIN_EMAIL`: tu correo de admin
    - `ADMIN_PASSWORD`: una contraseña fuerte
    - `AUTH_SECRET`: texto aleatorio largo (mínimo 16 caracteres, ideal 40+)
+   - Opcional, para verificar el correo al registrarse (con Brevo): `BREVO_API_KEY` y `MAIL_FROM` (remitente de un dominio autenticado en Brevo). Con las dos, el registro envía un enlace y responde igual exista o no la cuenta. Sin ellas, la cuenta se crea al instante. `/api/health` muestra el estado en `emailVerification`. `APP_URL` cambia la base de los enlaces (por defecto `https://academy.samuelgonzalez.org`).
 3. Vuelve a desplegar. Entra a `tu-sitio.netlify.app/#/admin` con tu correo y contraseña de admin.
 4. En **Admin > Ajustes** configura tu Llave Bre-B, titular, banco, QR (opcional), TRM y el enlace de agenda para mentorías.
 5. En Netlify, **Forms > Form notifications**, agrega un correo para el formulario `pagos` y `mentoria`.

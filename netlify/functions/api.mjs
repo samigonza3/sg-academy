@@ -6,6 +6,8 @@ import {
 } from '../../server/auth.mjs';
 import { sampleCourse } from '../../server/sample.mjs';
 import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
+import { mailEnabled, sendVerification, sendAccountExists } from '../../server/mail.mjs';
+import crypto from 'node:crypto';
 
 export const config = { path: '/api/*' };
 
@@ -13,6 +15,24 @@ const YEAR_MS = 365 * 864e5;
 const MAX_UPLOAD = 4.5 * 1024 * 1024;
 const PLANS = ['course', 'basic', 'premium'];
 const MIN = 60 * 1000;
+const VERIFY_TTL = 24 * 60 * MIN;
+const pendingKey = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+// Cuando el correo no existe se verifica contra este hash, para que el login
+// tarde lo mismo y no revele quién está registrado.
+let dummyHash;
+const burnPasswordCheck = (password) => {
+  dummyHash ||= hashPassword(crypto.randomBytes(32).toString('hex'));
+  verifyPassword(String(password || ''), dummyHash);
+};
+
+// Solo rutas internas de la app (evita redirecciones a otros sitios)
+const safeNext = (v) => (/^\/(?!\/)[a-zA-Z0-9/_-]{0,200}$/.test(String(v || '')) ? String(v) : '/precios');
+
+const newUser = ({ email, name, phone, passHash }) => ({
+  id: id('u_'), email, name, phone, passHash, role: 'user', purchases: [], subscription: null,
+  createdAt: new Date().toISOString(),
+});
 
 const DEFAULT_SETTINGS = {
   siteName: 'SG Academy',
@@ -262,7 +282,7 @@ async function route(req, context) {
   const [a, b, c, d] = seg;
 
   // ----- público -----
-  if (a === 'health') return json({ ok: true, secret: secretConfigured() });
+  if (a === 'health') return json({ ok: true, secret: secretConfigured(), emailVerification: mailEnabled() });
 
   if (a === 'config' && method === 'GET') {
     const s = await getSettings();
@@ -300,7 +320,7 @@ async function route(req, context) {
   // ----- auth -----
   if (a === 'auth' && b === 'register' && method === 'POST') {
     if (!secretConfigured()) throw new HttpError(500, 'Falta configurar AUTH_SECRET en Netlify');
-    const { name, email, password, phone } = await body();
+    const { name, email, password, phone, next } = await body();
     const em = String(email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new HttpError(400, 'Correo inválido');
     if (String(password || '').length < 8) throw new HttpError(400, 'La contraseña debe tener al menos 8 caracteres');
@@ -309,15 +329,56 @@ async function route(req, context) {
       { scope: 'register-ip', value: clientIp(req, context), limit: 10, windowMs: 60 * MIN },
       { scope: 'register-email', value: em, limit: 5, windowMs: 60 * MIN },
     ]);
-    if (em === adminCredentials().email) throw new HttpError(400, 'Ese correo está reservado');
+    const data = { email: em, name: String(name).trim().slice(0, 80), phone: String(phone || '').slice(0, 30) };
+    const isAdminEmail = em === adminCredentials().email;
+
+    if (mailEnabled()) {
+      // Misma respuesta y mismos pasos exista o no la cuenta: solo cambia el correo que llega
+      const passHash = hashPassword(String(password));
+      const taken = !!(await getUser(em)) || isAdminEmail;
+      const emailToken = crypto.randomBytes(32).toString('base64url');
+      const key = pendingKey(emailToken);
+      await putJSON('pending', key, { ...data, passHash, next: safeNext(next), expiresAt: Date.now() + VERIFY_TTL });
+      const settings = await getSettings();
+      const mail = { to: em, siteName: settings.siteName, replyTo: settings.supportEmail };
+      try {
+        await (taken ? sendAccountExists(mail) : sendVerification({ ...mail, token: emailToken }));
+      } catch (e) {
+        console.error(e);
+        await del('pending', key);
+        throw new HttpError(502, 'No pudimos enviar el correo. Intenta de nuevo en unos minutos.');
+      }
+      return json({ pending: true, message: 'Revisa tu correo para continuar. Si no lo ves, mira en spam o promociones.' }, 202);
+    }
+
+    if (isAdminEmail) throw new HttpError(400, 'Ese correo está reservado');
     if (await getUser(em)) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Inicia sesión.');
-    const user = {
-      id: id('u_'), email: em, name: String(name).trim().slice(0, 80), phone: String(phone || '').slice(0, 30),
-      passHash: hashPassword(String(password)), role: 'user', purchases: [], subscription: null,
-      createdAt: new Date().toISOString(),
-    };
+    const user = newUser({ ...data, passHash: hashPassword(String(password)) });
     await saveUser(user);
     return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
+  }
+
+  if (a === 'auth' && b === 'verify' && method === 'POST') {
+    if (!secretConfigured()) throw new HttpError(500, 'Falta configurar AUTH_SECRET en Netlify');
+    const { token: verification, password } = await body();
+    const attempt = await limitAttempts([{ scope: 'verify-ip', value: clientIp(req, context), limit: 20, windowMs: 15 * MIN }]);
+    const key = pendingKey(verification);
+    const pending = await getJSON('pending', key);
+    if (!pending || pending.expiresAt < Date.now()) {
+      if (pending) await del('pending', key);
+      throw new HttpError(400, 'El enlace venció o ya se usó. Crea la cuenta de nuevo o ingresa.');
+    }
+    // Pedir la contraseña evita que alguien registre un correo ajeno y use la cuenta
+    // cuando el dueño del correo abra el enlace.
+    if (!verifyPassword(String(password || ''), pending.passHash)) {
+      throw new HttpError(400, 'La contraseña no coincide con la del registro');
+    }
+    await del('pending', key);
+    if (await getUser(pending.email)) throw new HttpError(409, 'Esta cuenta ya está activa. Inicia sesión.');
+    const user = newUser(pending);
+    await saveUser(user);
+    await attempt.release();
+    return json({ token: signToken({ sub: user.email, role: 'user' }), user: cleanUser(user), next: safeNext(pending.next) });
   }
 
   if (a === 'auth' && b === 'login' && method === 'POST') {
@@ -336,11 +397,13 @@ async function route(req, context) {
     const success = async () => { await attempt.release(); await clearAttempts(pair); };
     const admin = adminCredentials();
     if (admin.email && admin.password && em === admin.email) {
+      burnPasswordCheck(password);
       if (!safeEqual(password || '', admin.password)) throw new HttpError(401, 'Correo o contraseña incorrectos');
       await success();
       return json({ token: signToken({ sub: em, role: 'admin' }), user: { email: em, name: 'Administrador', role: 'admin' } });
     }
     const user = await getUser(em);
+    if (!user) burnPasswordCheck(password);
     if (!user || !verifyPassword(String(password || ''), user.passHash)) throw new HttpError(401, 'Correo o contraseña incorrectos');
     await success();
     return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
