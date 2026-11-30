@@ -11,3 +11,6 @@
     X-Frame-Options = "SAMEORIGIN"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    # CSP en observación: no bloquea nada, solo avisa en la consola del navegador.
+    # El sha256 corresponde al <script> en línea de public/index.html; si lo editas, recalcúlalo.
+    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self' 'sha256-obORQ5e6+63YLTBHByCPpE21gA7EuUIMzck4gmWHd2g='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://loom.com https://drive.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"

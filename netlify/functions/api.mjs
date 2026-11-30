@@ -5,12 +5,14 @@ import {
   safeEqual, signToken, verifyToken, id,
 } from '../../server/auth.mjs';
 import { sampleCourse } from '../../server/sample.mjs';
+import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
 
 export const config = { path: '/api/*' };
 
 const YEAR_MS = 365 * 864e5;
 const MAX_UPLOAD = 4.5 * 1024 * 1024;
 const PLANS = ['course', 'basic', 'premium'];
+const MIN = 60 * 1000;
 
 const DEFAULT_SETTINGS = {
   siteName: 'SG Academy',
@@ -29,7 +31,7 @@ const DEFAULT_SETTINGS = {
 };
 
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, headers = {}) { super(message); this.status = status; this.headers = headers; }
 }
 
 const json = (data, status = 200, headers = {}) =>
@@ -38,17 +40,38 @@ const json = (data, status = 200, headers = {}) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
   });
 
-export default async (req) => {
+export default async (req, context) => {
   try {
-    return await route(req);
+    return await route(req, context);
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof HttpError) return json({ error: e.message }, e.status, e.headers);
     console.error(e);
     return json({ error: 'Error interno del servidor' }, 500);
   }
 };
 
 // ---------- helpers de dominio ----------
+
+const isHttpUrl = (v) => {
+  try { return /^https?:$/.test(new URL(v).protocol) && /^https?:\/\//i.test(v); } catch { return false; }
+};
+
+function checkUrl(url, what) {
+  if (url && !isHttpUrl(url)) throw new HttpError(400, `${what}: el enlace debe empezar por http:// o https://`);
+  return url;
+}
+
+// IP real del visitante: la entrega Netlify (context.ip / x-nf-client-connection-ip)
+const clientIp = (req, context) => context?.ip || req.headers.get('x-nf-client-connection-ip') || 'desconocida';
+
+async function limitAttempts(rules) {
+  const r = await takeAttempt(rules);
+  if (!r.ok) {
+    const mins = Math.ceil(r.retryAfter / 60);
+    throw new HttpError(429, `Demasiados intentos. Vuelve a probar en ${mins} min.`, { 'Retry-After': String(r.retryAfter) });
+  }
+  return r;
+}
 
 async function getSettings() {
   const s = (await getJSON('settings', 'site')) || {};
@@ -107,7 +130,12 @@ function coursePublic(c, settings, access) {
       lessons: (m.lessons || []).map((l) => {
         const open = access || !!l.preview;
         const base = { id: l.id, title: l.title, duration: Number(l.duration) || 0, preview: !!l.preview, locked: !open };
-        return open ? { ...base, videoUrl: l.videoUrl || '', content: l.content || '', resources: l.resources || [] } : base;
+        return open ? {
+          ...base,
+          videoUrl: isHttpUrl(l.videoUrl) ? l.videoUrl : '',
+          content: l.content || '',
+          resources: (l.resources || []).filter((r) => isHttpUrl(r.url)),
+        } : base;
       }),
     })),
   };
@@ -149,13 +177,14 @@ function normalizeCourse(input, existing = {}) {
       lessons: (Array.isArray(m.lessons) ? m.lessons : []).slice(0, 200).map((l) => ({
         id: l.id || id('l_'),
         title: str(l.title, 160) || 'Lección',
-        videoUrl: str(l.videoUrl, 1000).trim(),
+        videoUrl: checkUrl(str(l.videoUrl, 1000).trim(), `Video de "${str(l.title, 160)}"`),
         duration: Math.max(0, Number(l.duration) || 0),
         preview: !!l.preview,
         content: str(l.content, 50000),
         resources: (Array.isArray(l.resources) ? l.resources : [])
-          .map((r) => ({ label: str(r.label, 120), url: str(r.url, 1000) }))
+          .map((r) => ({ label: str(r?.label, 120), url: str(r?.url, 1000).trim() }))
           .filter((r) => r.url)
+          .map((r) => ({ ...r, url: checkUrl(r.url, `Recurso de "${str(l.title, 160)}"`) }))
           .slice(0, 30),
       })),
     })),
@@ -216,7 +245,7 @@ function applyGrant(user, plan, courseId) {
 
 // ---------- router ----------
 
-async function route(req) {
+async function route(req, context) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
   const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -276,6 +305,10 @@ async function route(req) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new HttpError(400, 'Correo inválido');
     if (String(password || '').length < 8) throw new HttpError(400, 'La contraseña debe tener al menos 8 caracteres');
     if (!String(name || '').trim()) throw new HttpError(400, 'Escribe tu nombre');
+    await limitAttempts([
+      { scope: 'register-ip', value: clientIp(req, context), limit: 10, windowMs: 60 * MIN },
+      { scope: 'register-email', value: em, limit: 5, windowMs: 60 * MIN },
+    ]);
     if (em === adminCredentials().email) throw new HttpError(400, 'Ese correo está reservado');
     if (await getUser(em)) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Inicia sesión.');
     const user = {
@@ -291,13 +324,25 @@ async function route(req) {
     if (!secretConfigured()) throw new HttpError(500, 'Falta configurar AUTH_SECRET en Netlify');
     const { email, password } = await body();
     const em = String(email || '').trim().toLowerCase();
+    // Se cuenta cada intento antes de verificar la contraseña; si entra bien, se devuelve.
+    // El límite por IP + correo es el más bajo para que una sola IP no bloquee la cuenta de otro.
+    const ip = clientIp(req, context);
+    const pair = { scope: 'login-pair', value: `${ip}|${em}`, limit: 5, windowMs: 15 * MIN };
+    const attempt = await limitAttempts([
+      pair,
+      { scope: 'login-ip', value: ip, limit: 30, windowMs: 15 * MIN },
+      { scope: 'login-email', value: em, limit: 20, windowMs: 15 * MIN },
+    ]);
+    const success = async () => { await attempt.release(); await clearAttempts(pair); };
     const admin = adminCredentials();
     if (admin.email && admin.password && em === admin.email) {
       if (!safeEqual(password || '', admin.password)) throw new HttpError(401, 'Correo o contraseña incorrectos');
+      await success();
       return json({ token: signToken({ sub: em, role: 'admin' }), user: { email: em, name: 'Administrador', role: 'admin' } });
     }
     const user = await getUser(em);
     if (!user || !verifyPassword(String(password || ''), user.passHash)) throw new HttpError(401, 'Correo o contraseña incorrectos');
+    await success();
     return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
   }
 

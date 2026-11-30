@@ -120,6 +120,7 @@ export function videoEmbed(url) {
   if (!url) return '';
   let u;
   try { u = new URL(url); } catch { return ''; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
   const host = u.hostname.replace(/^www\.|^m\./, '');
   let src = '';
   if (host === 'youtu.be') src = `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}`;

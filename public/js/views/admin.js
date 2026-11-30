@@ -229,7 +229,7 @@ export function parseCourseJson(text) {
         if (!l || typeof l !== 'object') { errors.push(`La lección ${where} no es un objeto.`); return null; }
         if (!str(l.title)) errors.push(`La lección ${where} no tiene "title".`);
         const videoUrl = str(l.videoUrl);
-        if (videoUrl && !/^https?:\/\//i.test(videoUrl)) warnings.push(`${where}: "videoUrl" no parece un enlace (${videoUrl.slice(0, 40)}).`);
+        if (videoUrl && !/^https?:\/\//i.test(videoUrl)) errors.push(`${where}: "videoUrl" debe empezar por http:// o https:// (${videoUrl.slice(0, 40)}).`);
         const resources = (Array.isArray(l.resources) ? l.resources : []).map((r) => {
           if (typeof r === 'string') {
             const [label, ...rest] = r.split('|');
@@ -238,6 +238,8 @@ export function parseCourseJson(text) {
           }
           return { label: str(r?.label) || str(r?.url), url: str(r?.url) };
         }).filter((r) => r.url);
+        resources.filter((r) => !/^https?:\/\//i.test(r.url))
+          .forEach((r) => errors.push(`${where}: el recurso debe empezar por http:// o https:// (${r.url.slice(0, 40)}).`));
         return {
           title: str(l.title),
           videoUrl,
