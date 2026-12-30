@@ -249,6 +249,28 @@ test('cambiar de plan desde Usuarios', async () => {
   assert.equal(await pagos(), 2);
 });
 
+test('invitar a los cursos', async () => {
+  const email = 'sofia@ejemplo.com';
+  const inv = (x) => ({ token: admin, body: { name: 'Sofía', email, ...x } });
+  const curso = await bien('/admin/courses', { token: admin, body: { sample: true } });
+  await mal(400, '/admin/users/invitar', inv({ courses: [] }));
+  await mal(403, '/admin/users/invitar', { token: nat, body: { name: 'S', email, acceso: 'basic' } });
+  assert.deepEqual(await bien('/admin/users/invitar', inv({ courses: [curso.id], pago: 'pagado' })), { correo: true, nueva: true });
+  await mal(409, '/admin/users/invitar', inv({ courses: [curso.id] }));
+  await mal(401, '/auth/login', { body: { email, password: '' } });
+  const ver = async () => (await bien('/admin/users', { token: admin })).find((u) => u.email === email);
+  assert.deepEqual([(await ver()).invitado, (await ver()).purchases], [true, [curso.id]]);
+  const ventas = (await bien('/admin/orders', { token: admin })).filter((o) => o.userEmail === email);
+  assert.deepEqual([ventas.length, ventas[0].status], [1, 'approved']);
+  const t = (await bien('/auth/reset', { body: { token: await enlace('Ya tienes acceso'), password: 'clave-sofia-1' } })).token;
+  assert.equal((await ver()).invitado, undefined);
+  assert.deepEqual((await bien('/me', { token: t })).purchases, [curso.id]);
+  // Con cuenta: suma Basic por cortesía sin pedir contraseña ni contar venta
+  assert.deepEqual(await bien('/admin/users/invitar', inv({ acceso: 'basic', pago: 'cortesia' })), { correo: true, nueva: false });
+  assert.equal((await ver()).subscription.plan, 'basic');
+  assert.equal((await bien('/admin/orders', { token: admin })).filter((o) => o.userEmail === email).length, 1);
+});
+
 test('una versión de prueba nunca toca los datos en vivo', async () => {
   const u = (h) => new Request(`https://${h}/api/health`);
   detectar(u('mi-mentoria--academy-sg.netlify.app'), {});

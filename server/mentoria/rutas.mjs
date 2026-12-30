@@ -95,6 +95,7 @@ export async function mentoria({ req, seg, method, auth, body, dep }) {
     const user = (await getUser(al.email)) || newUser({ email: al.email, name: al.nombre, phone: al.whatsapp, passHash: '' });
     user.passHash = hashPassword(String(password));
     user.passAt = Date.now();
+    delete user.invitado;
     await D.cambiar(al.id, (x) => {
       x.estado = 'activo'; x.invitacion = null; x.activado = iso(); x.actividad = iso();
       x.permisos = { ...x.permisos, datos: { at: iso(), texto: sello(texto).slice(0, 12) }, trabas: !!trabas };

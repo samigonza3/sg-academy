@@ -18,7 +18,7 @@ export async function recuperarView(el) {
 }
 
 export async function restablecerView(el, _p, query) {
-  pintar(el, marco(h1('Escribe tu contraseña nueva') + p('Se cierran las sesiones abiertas en otros dispositivos.') + form(field('Contraseña nueva', 'password', { t: 'password', ph: 'Mínimo 8 caracteres', auto: 'new-password' }) + err() + btn('Guardar y entrar', null, { submit: true })) + btn('Pedir otro enlace', '/recuperar', { c: 'txt' })), {
+  pintar(el, marco(h1(query.nueva ? 'Crea tu contraseña' : 'Escribe tu contraseña nueva') + p(query.nueva ? 'Con ella entras a tus cursos.' : 'Se cierran las sesiones abiertas en otros dispositivos.') + form(field('Contraseña nueva', 'password', { t: 'password', ph: 'Mínimo 8 caracteres', auto: 'new-password' }) + err() + btn('Guardar y entrar', null, { submit: true })) + btn('Pedir otro enlace', '/recuperar', { c: 'txt' })), {
     enviar: (b) => trabajar(b, async () => {
       const r = await api('/auth/reset', { method: 'POST', body: { token: query.token || '', ...formulario(el.querySelector('form')) } });
       session.token = r.token;
