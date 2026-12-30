@@ -15,7 +15,7 @@ export const quien = (n) => `<span class="m-fx" style="padding:8px 12px">${ava(n
 // Pinta y conecta. `acciones` recibe los clics de [data-a] y los cambios de los campos con data-a.
 export function pintar(el, html, acciones = {}, listo) {
   document.body.classList.add('mm-on');
-  el.innerHTML = html;
+  el.innerHTML = html.replace(/([ap]\. m\.)\.(?!\.)/g, '$1');
   const raiz = el.firstElementChild;
   enlazarCampos(raiz);
   const correr = async (n, x, e) => {

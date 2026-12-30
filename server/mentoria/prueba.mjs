@@ -16,8 +16,8 @@ export async function alumnosDePrueba({ getUser, saveUser, newUser, aj }) {
   const prox = (dia) => { let x = D.sumar(f, 2); while (D.diaDe(x) !== dia) x = D.sumar(x, 1); return x; };
   const tarea = (p, fecha, extra = {}) => ({ ...D.tareaDesde(P(p), { fecha }), ...extra });
   const lista = (p, dias, extra = {}) => { const t = tarea(p, D.sumar(f, -dias)); t.pasos.forEach((x) => { x.done = true; }); return { ...t, estado: 'revisada', entrega: { archivo: null, enlace: '', aprendizaje: 'Quedó hecho.', at: at(-dias) }, ...extra }; };
-  const cerradas = (n, desde) => Object.fromEntries(D.ETAPAS.slice(0, n).map((e, i) => [e.n, { cerrada: D.sumar(f, -desde + i * 5) }]));
-  const base = (d) => { const al = D.nuevoAlumno({ ...d, aj }); Object.assign(al, { estado: 'activo', activado: at(-d.dias), actividad: at(d.ultima ?? 0, '08:00'), permisos: { datos: { at: at(-d.dias), texto: 'prueba' }, trabas: !!d.trabas, grabar: !!d.grabar } }); return al; };
+  const cerradas = (n, desde) => Object.fromEntries(D.ETAPAS.slice(0, n).map((e, i) => [e.n, { cerrada: D.sumar(f, -desde + Math.floor((i * (desde - 1)) / n)) }]));
+  const base = (d) => { const al = D.nuevoAlumno({ ...d, aj }); al.pagos[0].at = at(-d.dias); Object.assign(al, { estado: 'activo', activado: at(-d.dias), actividad: at(d.ultima ?? 0, '08:00'), permisos: { datos: { at: at(-d.dias), texto: 'prueba' }, trabas: !!d.trabas, grabar: !!d.grabar } }); return al; };
 
   const n = base({ nombre: 'Natalia Andrea', email: 'natalia@ejemplo.com', desde: D.sumar(f, -46), dias: 46, grabar: true });
   n.ciclos = [{ desde: D.sumar(f, -46), hasta: D.sumar(f, -16) }, { desde: D.sumar(f, -16), hasta: D.sumar(f, 14) }];
@@ -62,6 +62,7 @@ export async function alumnosDePrueba({ getUser, saveUser, newUser, aj }) {
   p.etapas = cerradas(10, 55); p.etapaActual = '10';
   p.tareas = [tarea('escalar', D.sumar(f, -2)), lista('costoentrega', 9)];
   p.semanas = [[-14, 22, 1958000, 902000, 640000], [-7, 19, 1691000, 779000, 980000]].map(([d, v, c, e, q]) => ({ ini: D.sumar(lu, d), ventas: v, cobrado: c, entregar: e, pauta: q, conversaciones: 0, pidieron: 0 }));
+  p.pagos.push({ id: id('p_'), tipo: 'cop', monto: aj.precio, moneda: 'COP', estado: 'confirmado', at: at(-28), ciclo: 2 });
   p.pagos.push({ id: id('p_'), tipo: 'cop', monto: aj.precio, moneda: 'COP', estado: 'revision', archivo: null, meta: 'Mantener el costo por venta bajo el techo', at: at(0, '07:20'), ciclo: 3 });
 
   const ses = (al, ini, min, extra = {}) => sesiones.push({ id: id('s_'), alumno: al.id, nombre: al.nombre, ini, min, estado: 'agendada', prep: null, resumen: null, avisos: {}, creada: at(-10), ...extra });

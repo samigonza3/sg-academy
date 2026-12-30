@@ -255,3 +255,16 @@ textarea.m-in { resize: vertical; display: block; }
   .m-nav.panel a { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .mm * { transition: none !important; } }
+.m-fila-d { grid-template-columns: 1.2fr 1fr 1fr 44px; align-items: end; }
+.m-fila-a { grid-template-columns: 2fr 1fr 1.1fr; }
+@media (max-width: 640px) {
+  .m-auto { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .m-auto:has(.m-bloque), .m-auto:has(.m-btn) { grid-template-columns: 1fr !important; }
+  .m-auto .m-card { padding: 16px; }
+  .m-auto .m-card > .m-num { font-size: 26px !important; }
+  .m-fila-d { grid-template-columns: 1fr 1fr 44px; padding-bottom: 14px; border-bottom: 1px solid var(--m-bd); }
+  .m-fila-d .m-in { padding-inline: 10px 4px; font-size: 16px; }
+  .m-fila-d > :first-child { grid-column: 1 / -1; }
+  .m-fila-a { grid-template-columns: 1fr 1fr; padding-bottom: 14px; }
+  .m-fila-a > :first-child { grid-column: 1 / -1; }
+}
