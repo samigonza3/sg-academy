@@ -500,7 +500,7 @@ async function editor(root, courseId) {
 }
 
 // ---------------- Usuarios ----------------
-const PLANES = { cursos: 'Solo cursos', basic: 'Basic', mentoria: 'Mentoría' };
+const PLANES = { cursos: 'Solo cursos', basic: 'Plan anual (Basic)', mentoria: 'Mentoría' };
 const enMentoria = (u) => !!u.mentoria && u.mentoria.acceso !== 'cerrado';
 const planDe = (u) => (enMentoria(u) ? 'mentoria' : u.subscription ? 'basic' : 'cursos');
 const dia = (f) => date(`${f}T12:00:00`);
@@ -546,8 +546,8 @@ async function usuarios(root) {
         <div class="field"><label for="invCorreo">Correo</label><input class="input" id="invCorreo" type="email" placeholder="correo@ejemplo.com" autocomplete="off" /></div>
         <strong style="font-size:.9rem">¿A qué le das acceso?</strong>
         <div class="plan-ops">
+          <label class="plan-op"><input type="checkbox" name="basic" /><span><strong>Plan anual (Basic)</strong><small>Todos los cursos durante 12 meses, ${usd(prices.basic)}</small></span></label>
           ${lista.map((c) => `<label class="plan-op"><input type="checkbox" name="curso" value="${esc(c.id)}" /><span><strong>${esc(c.title)}</strong><small>${usd(c.price || prices.course)}</small></span></label>`).join('')}
-          <label class="plan-op"><input type="checkbox" name="basic" /><span><strong>Todos los cursos, con Basic</strong><small>12 meses, ${usd(prices.basic)}</small></span></label>
         </div>
         <div class="field"><label for="invPago">Pago</label><select class="input" id="invPago"><option value="pagado">Ya pagó</option><option value="cortesia">Cortesía, no cuenta como venta</option></select></div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar invitación</button></div>
@@ -591,7 +591,7 @@ async function usuarios(root) {
     const detalle = {
       cursos: 'Entra solo a los cursos que compró y al marketplace.',
       basic: 'Entra a todos los cursos durante 12 meses.',
-      mentoria: 'Entra a la app de la mentoría 1 a 1. Conserva sus cursos y su Basic.',
+      mentoria: 'Entra a la app de la mentoría 1 a 1. Conserva sus cursos y su plan anual.',
     };
     modal(`
       <h3>Plan de ${esc(u.name)}</h3><p class="muted" style="margin-top:-6px">${esc(u.email)}</p>
@@ -655,8 +655,8 @@ async function usuarios(root) {
       ${u.invitado ? `<div class="row between" style="margin-bottom:16px"><span class="muted" style="font-size:.88rem">Todavía no crea su contraseña.</span><button class="btn btn-soft btn-sm" data-reenviar>Reenviar invitación</button></div>` : ''}
       <h4 style="font-size:.9rem">Dar acceso adicional</h4>
       <div class="row" style="margin-bottom:12px">
-        <button class="btn btn-soft btn-sm" data-a="basic">Sumar 12 meses de Basic</button>
-        ${u.subscription ? '<button class="btn btn-ghost btn-sm" data-a="revoke-sub">Quitar Basic</button>' : ''}
+        <button class="btn btn-soft btn-sm" data-a="basic">Sumar 12 meses de plan anual</button>
+        ${u.subscription ? '<button class="btn btn-ghost btn-sm" data-a="revoke-sub">Quitar plan anual</button>' : ''}
       </div>
       <div class="row" style="margin-bottom:18px">
         <select class="input input-sm grow" id="grantCourse">${courses.filter((c) => !(u.purchases || []).includes(c.id)).map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('') || '<option value="">Ya tiene todos</option>'}</select>
