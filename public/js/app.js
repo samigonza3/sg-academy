@@ -4,10 +4,9 @@ import { homeView } from './views/home.js';
 import { marketplaceView } from './views/marketplace.js';
 import { pricingView } from './views/pricing.js';
 import { courseView } from './views/course.js';
-import { classroomView } from './views/classroom.js';
 import { checkoutView } from './views/checkout.js';
 import { authView, verifyView } from './views/auth.js';
-import { accountView } from './views/account.js';
+import { cursosView, mercadoView, cuentaView } from './views/estudiante.js';
 import { adminView } from './views/admin.js';
 import { recuperarView, restablecerView, activarView } from './mentoria/acceso.js';
 
@@ -22,12 +21,13 @@ const routes = [
   [/^\/marketplace$/, marketplaceView],
   [/^\/precios$/, pricingView],
   [/^\/curso\/([^/]+)(?:\/([^/]+))?$/, courseView],
-  [/^\/aula$/, classroomView],
+  [/^\/aula$/, cursosView],
+  [/^\/aula\/cursos$/, mercadoView],
   [/^\/checkout\/(course|basic)(?:\/([^/]+))?$/, checkoutView],
   [/^\/ingresar$/, (el, p, q) => authView(el, 'login', q)],
   [/^\/registro$/, (el, p, q) => authView(el, 'register', q)],
   [/^\/verificar$/, (el, p, q) => verifyView(el, q)],
-  [/^\/cuenta$/, accountView],
+  [/^\/cuenta$/, cuentaView],
   [/^\/recuperar$/, recuperarView],
   [/^\/restablecer$/, restablecerView],
   [/^\/mentoria\/activar$/, activarView],
@@ -57,7 +57,7 @@ export async function render() {
   stopStars();
   document.getElementById('modalRoot').innerHTML = '';
   document.querySelectorAll('dialog.m-dlg').forEach((d) => d.close());
-  if (!/^\/(mentoria|panel)/.test(path)) document.body.classList.remove('mm-on');
+  if (!/^\/(mentoria|panel|aula|cuenta)/.test(path)) document.body.classList.remove('mm-on');
   renderChrome(path);
   for (const [re, fn] of routes) {
     const m = re.exec(path);
@@ -104,7 +104,7 @@ function renderChrome(path) {
   const tabs = [
     ['/', 'Inicio', (p) => p === '/'],
     ['/marketplace', 'Marketplace', (p) => p.startsWith('/marketplace')],
-    ...(me ? [['/aula', 'Mi aula', (p) => p.startsWith('/aula') || p.startsWith('/curso')]] : []),
+    ...(me ? [['/aula', 'Mi panel', (p) => p.startsWith('/curso')]] : []),
     ['/precios', 'Precios', (p) => p.startsWith('/precios') || p.startsWith('/checkout') || p === '/mentoria'],
     ...(me?.mentoria ? [['/mentoria', 'Mi mentoría', () => false]] : []),
     ...(isAdmin() ? [['/panel', 'Mentoría', () => false]] : []),
@@ -127,7 +127,7 @@ function renderChrome(path) {
       <div class="menu-panel">
         <div class="who"><strong>${esc(me.name)}</strong><span>${esc(me.email)}</span><div style="margin-top:6px"><span class="badge badge-info">${planLabel}</span></div></div>
         ${me.mentoria ? `<a href="#/mentoria">${icon('zap')} Mi mentoría</a>` : ''}
-        <a href="#/aula">${icon('book')} Mi aula</a>
+        <a href="#/aula">${icon('book')} Mi panel</a>
         ${isAdmin() ? `<a href="#/panel">${icon('zap')} Panel de mentoría</a>` : ''}
         ${isAdmin() ? `<a href="#/admin">${icon('shield')} Panel admin</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
         <button data-logout>${icon('logout')} Cerrar sesión</button>

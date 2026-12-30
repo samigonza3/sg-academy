@@ -268,3 +268,11 @@ textarea.m-in { resize: vertical; display: block; }
   .m-fila-a { grid-template-columns: 1fr 1fr; padding-bottom: 14px; }
   .m-fila-a > :first-child { grid-column: 1 / -1; }
 }
+.m-nav.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.m-nav.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.m-cursos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 18px; }
+.m-curso { color: var(--m-tx); }
+.m-curso:hover { border-color: var(--m-bs); }
+.m-curso .cover { border-radius: 12px; overflow: hidden; }
+.m-curso .fin { margin-top: auto; padding-top: 4px; }
+@media (max-width: 959px) { body.mm-on #toasts { bottom: 96px; } }

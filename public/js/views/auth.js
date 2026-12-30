@@ -114,7 +114,7 @@ export function mountAuthForm(root, initialMode, onDone) {
 }
 
 export async function authView(el, mode, query) {
-  const next = query.next || (mode === 'login' ? '/aula' : '/precios');
+  const next = query.next || '/aula';
   const destino = () => (query.next || mode !== 'login' ? next : session.me?.role === 'admin' ? '/admin' : session.me?.mentoria ? '/mentoria' : '/aula');
   if (session.me) return go(destino());
   el.innerHTML = `
