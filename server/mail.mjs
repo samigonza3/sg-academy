@@ -93,3 +93,16 @@ export const sendReset = ({ to, token, siteName, replyTo }) => sendMail({
   ],
   button: { label: 'Crear contraseña nueva', url: `${appUrl()}/#/restablecer?token=${token}` },
 });
+
+// Invitación a los cursos desde el panel. Sin token, la persona ya tenía cuenta.
+export const sendCourseInvite = ({ to, token, name, access, siteName, replyTo }) => sendMail({
+  to, siteName, replyTo,
+  subject: `Ya tienes acceso a ${siteName}`,
+  lines: [
+    `Hola, ${String(name).split(' ')[0]}. Ya tienes acceso a ${access}.`,
+    token ? 'Crea tu contraseña para entrar. El enlace vence en 7 días.' : 'Entra con tu correo y tu contraseña de siempre.',
+  ],
+  button: token
+    ? { label: 'Crear mi contraseña', url: `${appUrl()}/#/restablecer?token=${token}&nueva=1` }
+    : { label: 'Ver mis cursos', url: `${appUrl()}/#/aula` },
+});

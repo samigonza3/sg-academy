@@ -6,7 +6,7 @@ import {
 } from '../../server/auth.mjs';
 import { sampleCourse } from '../../server/sample.mjs';
 import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
-import { mailEnabled, sendVerification, sendAccountExists, sendReset } from '../../server/mail.mjs';
+import { mailEnabled, sendVerification, sendAccountExists, sendReset, sendCourseInvite } from '../../server/mail.mjs';
 import { detectar, esPrueba } from '../../server/entorno.mjs';
 import { mentoria } from '../../server/mentoria/rutas.mjs';
 import { idPorCorreo, getAlumno, getAjustes, listaAlumnos, accesoDe, ultimoCiclo } from '../../server/mentoria/datos.mjs';
@@ -269,6 +269,19 @@ function applyGrant(user, plan, courseId) {
   return user;
 }
 
+// Correo de invitación a los cursos. Quien no tiene contraseña recibe un enlace para crearla.
+async function invitarACursos(user) {
+  const settings = await getSettings();
+  let token = null;
+  if (!user.passHash) {
+    token = crypto.randomBytes(32).toString('base64url');
+    await putJSON('pending', pendingKey(token), { tipo: 'reset', email: user.email, expiresAt: Date.now() + 7 * 24 * 60 * MIN });
+  }
+  const titulos = (await Promise.all((user.purchases || []).map((x) => getJSON('courses', x)))).filter(Boolean).map((x) => `«${x.title}»`);
+  const access = activeSub(user) ? `todos los cursos de ${settings.siteName}` : titulos.length > 1 ? `${titulos.slice(0, -1).join(', ')} y ${titulos.at(-1)}` : titulos[0] || `tu cuenta de ${settings.siteName}`;
+  try { await sendCourseInvite({ to: user.email, token, name: user.name, access, siteName: settings.siteName, replyTo: settings.supportEmail }); return true; } catch (e) { console.error(e); return false; }
+}
+
 // ---------- router ----------
 
 async function route(req, context) {
@@ -456,6 +469,7 @@ async function route(req, context) {
     await del('pending', pendingKey(t));
     user.passHash = hashPassword(String(password));
     user.passAt = Date.now();
+    delete user.invitado;
     await saveUser(user);
     return json({ token: signToken({ sub: user.email, role: 'user' }), user: cleanUser(user) });
   }
@@ -643,8 +657,42 @@ async function route(req, context) {
         for (const x of als) if (!conCuenta.has(x.email) && fichas.has(x.email)) lista.push({ email: x.email, name: x.nombre, phone: x.whatsapp, createdAt: x.creado, purchases: [], subscription: null, sinCuenta: true, mentoria: fichas.get(x.email) });
         return json(lista.sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
       }
+      // Invitar a los cursos: crea la cuenta si hace falta, da el acceso y avisa por correo
+      if (c === 'invitar' && method === 'POST') {
+        const d1 = await body();
+        const em = String(d1.email || '').trim().toLowerCase();
+        const nombre = String(d1.name || '').trim().slice(0, 80);
+        if (!nombre) throw new HttpError(400, 'Escribe el nombre');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new HttpError(400, 'El correo no parece válido');
+        if (em === adminCredentials().email) throw new HttpError(400, 'Ese es tu correo de administrador. Usa otro.');
+        const nuevo = (await getUser(em)) || newUser({ email: em, name: nombre, phone: String(d1.phone || '').slice(0, 30), passHash: '' });
+        const basic = d1.acceso === 'basic';
+        const elegidos = basic ? [] : (await Promise.all([...new Set(Array.isArray(d1.courses) ? d1.courses.map(String) : [])].slice(0, 50).map((x) => getJSON('courses', x)))).filter(Boolean);
+        if (!basic && !elegidos.length) throw new HttpError(400, 'Elige al menos un curso');
+        const faltan = elegidos.filter((x) => !(nuevo.purchases || []).includes(x.id));
+        if (basic ? activeSub(nuevo) : !faltan.length) throw new HttpError(409, basic ? 'Esta persona ya tiene Basic' : 'Esta persona ya tiene esos cursos');
+        if (basic) applyGrant(nuevo, 'basic'); else faltan.forEach((x) => applyGrant(nuevo, 'course', x.id));
+        if (!nuevo.passHash) nuevo.invitado = true;
+        await saveUser(nuevo);
+        // Si ya pagó, queda como venta aprobada para que sume en los ingresos
+        if (d1.pago === 'pagado') {
+          const st = await getSettings();
+          const at = new Date().toISOString();
+          for (const x of basic ? [null] : faltan) {
+            const amountUsd = x ? Number(x.price) || st.prices.course : st.prices.basic;
+            const o = {
+              id: id('o_'), code: `SGA-${crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase()}`, userEmail: em, userName: nuevo.name, plan: x ? 'course' : 'basic',
+              courseId: x?.id || null, courseTitle: x?.title || null, amountUsd, amountCop: Math.round(amountUsd * (Number(st.copRate) || 0)),
+              reference: 'Registrado por ti', payerName: nuevo.name, proofKey: null, status: 'approved', note: '', method: 'manual', createdAt: at, reviewedAt: at,
+            };
+            await putJSON('orders', o.id, o);
+          }
+        }
+        return json({ correo: await invitarACursos(nuevo), nueva: !nuevo.passHash });
+      }
       const user = await getUser(c || '');
       if (!user) throw new HttpError(404, 'Usuario no encontrado');
+      if (d === 'reenviar' && method === 'POST') return json({ correo: await invitarACursos(user) });
       if (d === 'access' && method === 'POST') {
         const { action, courseId } = await body();
         if (action === 'course') {

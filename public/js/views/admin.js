@@ -526,7 +526,7 @@ async function usuarios(root) {
     root.querySelector('#ulist').innerHTML = list.length ? `<div class="table-wrap"><table class="table tabla-usuarios">
       <thead><tr><th>Estudiante</th><th>Plan</th><th>Cursos</th><th>Registro</th><th></th></tr></thead>
       <tbody>${list.map((u) => `<tr>
-        <td><strong>${esc(u.name)}</strong><div class="muted" style="font-size:.78rem">${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</div></td>
+        <td><strong>${esc(u.name)}</strong><div class="muted" style="font-size:.78rem">${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</div>${u.invitado ? '<div style="margin-top:4px"><span class="badge badge-pending">Invitación enviada, falta que entre</span></div>' : ''}</td>
         <td>${planHtml(u)}</td>
         <td>${(u.purchases || []).length}</td>
         <td class="muted">${u.sinCuenta ? 'Sin cuenta aún' : date(u.createdAt)}</td>
@@ -534,6 +534,51 @@ async function usuarios(root) {
       </tr>`).join('')}</tbody></table></div>` : `<div class="card empty">${icon('users')}<p>${users.length ? 'Sin resultados' : 'Aún no hay estudiantes registrados.'}</p></div>`;
     root.querySelectorAll('[data-manage]').forEach((b) => b.addEventListener('click', () => manage(users.find((u) => u.email === b.dataset.manage))));
     root.querySelectorAll('[data-plan]').forEach((b) => b.addEventListener('click', () => cambiarPlan(users.find((u) => u.email === b.dataset.plan))));
+  };
+
+  const invitarCursos = () => {
+    const lista = courses.filter((c) => c.published);
+    const { prices, copRate } = session.config;
+    modal(`
+      <h3>Invitar a los cursos</h3><p class="muted" style="margin-top:-6px">Le llega un correo para crear su contraseña y entrar.</p>
+      <form novalidate>
+        <div class="field"><label for="invNombre">Nombre</label><input class="input" id="invNombre" placeholder="Nombre y apellido" autocomplete="off" /></div>
+        <div class="field"><label for="invCorreo">Correo</label><input class="input" id="invCorreo" type="email" placeholder="correo@ejemplo.com" autocomplete="off" /></div>
+        <strong style="font-size:.9rem">¿A qué le das acceso?</strong>
+        <div class="plan-ops">
+          ${lista.map((c) => `<label class="plan-op"><input type="checkbox" name="curso" value="${esc(c.id)}" /><span><strong>${esc(c.title)}</strong><small>${usd(c.price || prices.course)}</small></span></label>`).join('')}
+          <label class="plan-op"><input type="checkbox" name="basic" /><span><strong>Todos los cursos, con Basic</strong><small>12 meses, ${usd(prices.basic)}</small></span></label>
+        </div>
+        <div class="field"><label for="invPago">Pago</label><select class="input" id="invPago"><option value="pagado">Ya pagó</option><option value="cortesia">Cortesía, no cuenta como venta</option></select></div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar invitación</button></div>
+      </form>`,
+    (el, close) => {
+      const basic = el.querySelector('[name=basic]');
+      const cs = [...el.querySelectorAll('[name=curso]')];
+      const pagado = el.querySelector('#invPago').options[0];
+      const total = () => {
+        // Basic ya incluye todos los cursos
+        cs.forEach((x) => { x.disabled = basic.checked; if (basic.checked) x.checked = false; });
+        const t = basic.checked ? prices.basic : cs.filter((x) => x.checked).reduce((s, x) => s + (Number(lista.find((c) => c.id === x.value).price) || prices.course), 0);
+        pagado.textContent = t ? `Ya pagó ${cop(t * copRate)}` : 'Ya pagó';
+      };
+      el.addEventListener('change', total);
+      el.querySelector('#invNombre').focus();
+      el.querySelector('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const b = el.querySelector('[type=submit]'); b.disabled = true;
+        const name = el.querySelector('#invNombre').value.trim();
+        try {
+          const r = await api('/admin/users/invitar', { method: 'POST', body: {
+            name, email: el.querySelector('#invCorreo').value, acceso: basic.checked ? 'basic' : 'cursos',
+            courses: cs.filter((x) => x.checked).map((x) => x.value), pago: el.querySelector('#invPago').value,
+          } });
+          close();
+          toast(r.correo ? `Listo. Le enviamos el correo a ${name}.` : 'Ya tiene el acceso, pero el correo no salió. Reenvíalo desde Más.', r.correo ? 'ok' : 'err');
+          users = await api('/admin/users'); paint();
+        } catch (err) { toast(err.message, 'err'); b.disabled = false; }
+      });
+    });
   };
 
   const cambiarPlan = (u) => {
@@ -607,6 +652,7 @@ async function usuarios(root) {
     const close = modal(`
       <h3>${esc(u.name)}</h3><p class="muted" style="margin-top:-6px">${esc(u.email)}</p>
       <div class="notice" style="margin-bottom:16px">${planHtml(u)}</div>
+      ${u.invitado ? `<div class="row between" style="margin-bottom:16px"><span class="muted" style="font-size:.88rem">Todavía no crea su contraseña.</span><button class="btn btn-soft btn-sm" data-reenviar>Reenviar invitación</button></div>` : ''}
       <h4 style="font-size:.9rem">Dar acceso adicional</h4>
       <div class="row" style="margin-bottom:12px">
         <button class="btn btn-soft btn-sm" data-a="basic">Sumar 12 meses de Basic</button>
@@ -630,6 +676,11 @@ async function usuarios(root) {
             close(); paint(); manage(u);
           } catch (e) { toast(e.message, 'err'); }
         }));
+        m.querySelector('[data-reenviar]')?.addEventListener('click', async (e) => {
+          e.target.disabled = true;
+          try { const r = await api(`/admin/users/${encodeURIComponent(u.email)}/reenviar`, { method: 'POST', body: {} }); toast(r.correo ? 'Invitación enviada' : 'El correo no salió. Intenta más tarde.', r.correo ? 'ok' : 'err'); } catch (x) { toast(x.message, 'err'); }
+          e.target.disabled = false;
+        });
         m.querySelector('[data-deluser]').addEventListener('click', async () => {
           close();
           if (!(await confirmDialog('Eliminar cuenta', `Se eliminará la cuenta de ${u.email} y su progreso. Sus órdenes quedan en el historial.`, 'Eliminar', true))) return;
@@ -643,12 +694,25 @@ async function usuarios(root) {
 
   root.innerHTML = `
     <div class="row between"><h1 style="font-size:1.7rem;margin:0">Usuarios</h1>
-      <a class="btn btn-soft btn-sm" href="#/panel/invitar">${icon('plus')} Invitar a la mentoría</a></div>
+      <div class="menu" id="invMenu">
+        <button class="btn btn-primary btn-sm" aria-haspopup="true" aria-expanded="false">${icon('plus')} Invitar ${icon('down')}</button>
+        <div class="menu-panel" role="menu">
+          <button role="menuitem" data-inv="mentoria">${icon('zap')} A la mentoría</button>
+          <button role="menuitem" data-inv="cursos">${icon('book')} A los cursos</button>
+        </div>
+      </div></div>
     <p class="muted" id="ucount" style="margin-top:8px"></p>
     <div class="row" style="margin-bottom:14px"><input class="input input-sm grow" id="uq" placeholder="Buscar por nombre o correo" aria-label="Buscar usuario" />
       <select class="input input-sm" id="uplan" style="width:auto" aria-label="Filtrar por plan"><option value="">Todos los planes</option>${Object.entries(PLANES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
     <div id="ulist"></div>`;
   root.querySelector('#uq').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); paint(); });
+  const menu = root.querySelector('#invMenu');
+  const abrir = (si) => { menu.classList.toggle('open', si); menu.firstElementChild.setAttribute('aria-expanded', String(si)); };
+  menu.firstElementChild.addEventListener('click', (e) => { e.stopPropagation(); abrir(!menu.classList.contains('open')); });
+  const fuera = () => { if (!document.body.contains(menu)) return document.removeEventListener('click', fuera); abrir(false); };
+  document.addEventListener('click', fuera);
+  menu.querySelector('[data-inv=mentoria]').addEventListener('click', () => go('/panel/invitar'));
+  menu.querySelector('[data-inv=cursos]').addEventListener('click', () => { abrir(false); invitarCursos(); });
   root.querySelector('#uplan').addEventListener('change', (e) => { filtro = e.target.value; paint(); });
   paint();
 }
