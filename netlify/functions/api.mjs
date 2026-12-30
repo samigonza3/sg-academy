@@ -9,7 +9,7 @@ import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
 import { mailEnabled, sendVerification, sendAccountExists, sendReset } from '../../server/mail.mjs';
 import { detectar, esPrueba } from '../../server/entorno.mjs';
 import { mentoria } from '../../server/mentoria/rutas.mjs';
-import { idPorCorreo, getAlumno } from '../../server/mentoria/datos.mjs';
+import { idPorCorreo, getAlumno, getAjustes } from '../../server/mentoria/datos.mjs';
 import crypto from 'node:crypto';
 
 export const config = { path: '/api/*' };
@@ -299,11 +299,12 @@ async function route(req, context) {
   if (a === 'health') return json({ ok: true, secret: secretConfigured(), emailVerification: mailEnabled(), prueba: esPrueba() });
 
   if (a === 'config' && method === 'GET') {
-    const s = await getSettings();
+    const [s, m] = await Promise.all([getSettings(), getAjustes()]);
     return json({
       siteName: s.siteName, tagline: s.tagline, prices: { course: s.prices.course, basic: s.prices.basic }, copRate: s.copRate,
       brebKey: s.brebKey, brebKeyType: s.brebKeyType, brebHolder: s.brebHolder, brebBank: s.brebBank,
       qr: s.qr, whatsapp: s.whatsapp, supportEmail: s.supportEmail, approvalHours: s.approvalHours,
+      mentoria: { precio: m.precio, usd: m.usd, horas: m.horas, plazoDias: m.plazoDias },
     });
   }
 
