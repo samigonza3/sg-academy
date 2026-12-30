@@ -9,7 +9,7 @@ import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
 import { mailEnabled, sendVerification, sendAccountExists, sendReset } from '../../server/mail.mjs';
 import { detectar, esPrueba } from '../../server/entorno.mjs';
 import { mentoria } from '../../server/mentoria/rutas.mjs';
-import { idPorCorreo, getAlumno, getAjustes } from '../../server/mentoria/datos.mjs';
+import { idPorCorreo, getAlumno, getAjustes, listaAlumnos, accesoDe, ultimoCiclo } from '../../server/mentoria/datos.mjs';
 import crypto from 'node:crypto';
 
 export const config = { path: '/api/*' };
@@ -291,7 +291,7 @@ async function route(req, context) {
     if (auth && auth.role !== 'admin' && !vigente(auth, await getUser(auth.sub))) throw new HttpError(401, 'Tu sesión venció. Ingresa de nuevo.');
     return mentoria({
       req, seg, method, auth, body,
-      dep: { HttpError, json, limitar: limitAttempts, ip: clientIp(req, context), getSettings, getUser, saveUser, newUser, cleanUser, signToken, saveFile, serveFile },
+      dep: { HttpError, json, limitar: limitAttempts, ip: clientIp(req, context), getSettings, getUser, saveUser, newUser, cleanUser, signToken, saveFile, serveFile, darBasic: (u) => (activeSub(u) ? u : applyGrant(u, 'basic')) },
     });
   }
 
@@ -466,7 +466,10 @@ async function route(req, context) {
     const user = await getUser(auth.sub);
     if (!user || !vigente(auth, user)) throw new HttpError(401, 'Sesión inválida');
     const ment = await idPorCorreo(auth.sub);
-    return json({ ...cleanUser(user), mentoria: ment ? (await getAlumno(ment))?.estado !== 'invitado' : false });
+    const al = ment ? await getAlumno(ment) : null;
+    const mentoria = !!al?.activado && al.estado !== 'invitado';
+    // vigente: decide si al ingresar llega a la mentoría o a sus cursos
+    return json({ ...cleanUser(user), mentoria, mentoriaVigente: mentoria && accesoDe(al, await getAjustes()) !== 'cerrado' });
   }
 
   if (a === 'me' && method === 'PUT') {
@@ -629,8 +632,15 @@ async function route(req, context) {
 
     if (b === 'users') {
       if (!c && method === 'GET') {
-        const all = await listJSON('users');
-        return json(all.map(cleanUser).sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+        const [all, als, aj] = await Promise.all([listJSON('users'), listaAlumnos(), getAjustes()]);
+        const fichas = new Map(als.filter((x) => x.activado || x.estado === 'invitado').map((x) => [x.email, {
+          id: x.id, acceso: accesoDe(x, aj), hasta: x.cierre?.hasta || ultimoCiclo(x).hasta, termina: x.estado === 'cerrado' || !!x.salida,
+        }]));
+        const lista = all.map((u) => ({ ...cleanUser(u), mentoria: fichas.get(u.email) || null }));
+        // Invitados a la mentoría que todavía no crean su cuenta
+        const conCuenta = new Set(all.map((u) => u.email));
+        for (const x of als) if (!conCuenta.has(x.email) && fichas.has(x.email)) lista.push({ email: x.email, name: x.nombre, phone: x.whatsapp, createdAt: x.creado, purchases: [], subscription: null, sinCuenta: true, mentoria: fichas.get(x.email) });
+        return json(lista.sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
       }
       const user = await getUser(c || '');
       if (!user) throw new HttpError(404, 'Usuario no encontrado');

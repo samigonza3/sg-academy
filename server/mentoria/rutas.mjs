@@ -52,7 +52,7 @@ function vista(al, sesiones, aj, s) {
 }
 
 export async function mentoria({ req, seg, method, auth, body, dep }) {
-  const { HttpError, json, limitar, ip, getSettings, getUser, saveUser, newUser, cleanUser, signToken, saveFile, serveFile } = dep;
+  const { HttpError, json, limitar, ip, getSettings, getUser, saveUser, newUser, cleanUser, signToken, saveFile, serveFile, darBasic } = dep;
   const no = (st, m) => { throw new HttpError(st, m); };
   const [, a, b, c, d] = seg;
   const POST = method === 'POST';
@@ -381,6 +381,18 @@ export async function mentoria({ req, seg, method, auth, body, dep }) {
     return C.intentar(() => C.correoInvitacion(al, token, resp));
   };
 
+  const cerrar = async (al, d) => {
+    const hasta = d.ahora ? hoy() : D.ultimoCiclo(al).hasta;
+    const cerrado = await D.cambiar(al.id, (x) => {
+      x.estado = 'cerrado';
+      x.cierre = { logro: str(d.logro, 2000), sigue: str(d.sigue, 3000).split('\n').map((l) => l.replace(/^\s*(\d+[.)]|-)\s*/, '').trim()).filter(Boolean).slice(0, 8), incluye: { partida: true, numeros: true, acuerdos: true, notas: false, ...(d.incluye || {}) }, at: iso(), hasta };
+      D.avisar(x, 'file', 'Tu reporte está listo', 'Descárgalo cuando quieras', '/mentoria/reporte');
+    });
+    if (d.correo === false) return null;
+    const bytes = await reportePDF(cerrado, await D.getSesiones());
+    return C.intentar(() => C.correoReporte(cerrado, bytes, true, resp));
+  };
+
   if (b === 'invitar') {
     const nombre = str(datos.nombre, 80);
     const email = str(datos.email, 120).toLowerCase();
@@ -393,6 +405,59 @@ export async function mentoria({ req, seg, method, auth, body, dep }) {
     const al = D.nuevoAlumno({ nombre, email, whatsapp: str(datos.whatsapp, 30), desde: D.esFecha(datos.desde) ? datos.desde : hoy(), tipo: ['cop', 'usd', 'cortesia'].includes(datos.pago) ? datos.pago : 'cop', aj });
     await D.crearAlumno(al);
     return ok({ nuevo: al.id, correo: await invitar(al) });
+  }
+
+  // Cambia a una persona entre solo cursos, Basic y mentoría (Admin > Usuarios)
+  if (b === 'plan') {
+    const { plan } = datos;
+    const email = str(datos.email, 120).toLowerCase();
+    if (!['cursos', 'basic', 'mentoria'].includes(plan)) no(400, 'Elige un plan');
+    const user = await getUser(email);
+    const i = await D.idPorCorreo(email);
+    let al = i && await D.getAlumno(i);
+    if (!user && !al) no(404, 'Usuario no encontrado');
+    const acceso = al ? D.accesoDe(al, aj) : null;
+
+    if (plan === 'mentoria') {
+      const tipo = ['cop', 'usd', 'cortesia'].includes(datos.pago) ? datos.pago : no(400, 'Elige cómo pagó');
+      const nombre = user?.name || al?.nombre;
+      if (al && acceso === 'activo' && (al.estado === 'cerrado' || al.salida)) {
+        // Sigue dentro del mes que ya pagó: se reabre sin cobrar otra vez
+        await D.cambiar(al.id, (x) => { x.estado = 'activo'; x.cierre = null; x.salida = null; });
+        return json({ hecho: 'reabierta' });
+      }
+      if (al && D.ocupaCupo(al, aj)) no(409, 'Esta persona ya está en la mentoría');
+      if ((await D.listaAlumnos()).filter((x) => D.ocupaCupo(x, aj)).length >= aj.cupos) no(409, `Los ${aj.cupos} cupos están ocupados. Libera uno o amplíalos en Ajustes de la mentoría.`);
+      const nuevo = D.nuevoAlumno({ nombre, email, whatsapp: str(user?.phone, 30), desde: hoy(), tipo, aj });
+      if (al?.activado) {
+        al = await D.cambiar(al.id, (x) => {
+          const u = D.ultimoCiclo(x);
+          const desde = u.hasta > hoy() ? u.hasta : hoy();
+          x.ciclos.push({ desde, hasta: D.masMeses(desde, 1) });
+          x.pagos.push({ ...nuevo.pagos[0], ciclo: x.ciclos.length });
+          x.estado = 'activo'; x.salida = null; x.cierre = null; x.actividad = iso();
+          D.avisar(x, 'card', 'Tu mentoría está activa de nuevo', `Tienes ${aj.horas} horas nuevas para agendar`, '/mentoria/sesiones');
+        });
+        return json({ hecho: 'activada', correo: await C.intentar(() => C.correoPago(al, true, '', D.ultimoCiclo(al).hasta, resp)) });
+      }
+      if (al) al = await D.cambiar(al.id, (x) => { x.estado = 'invitado'; x.cierre = null; x.ciclos = nuevo.ciclos; x.pagos = nuevo.pagos; });
+      else al = await D.crearAlumno(nuevo);
+      return json({ hecho: 'invitada', correo: await invitar(al) });
+    }
+
+    if (plan === 'basic' && !user) no(400, 'Esta persona todavía no tiene cuenta en la Academy. Pídele que se registre y luego dale Basic.');
+    let correo;
+    if (al && !al.activado) {
+      if (al.estado !== 'cerrado') {
+        if (al.invitacion) await del(DB, `invitacion/${al.invitacion}`);
+        await D.cambiar(al.id, (x) => { x.estado = 'cerrado'; x.invitacion = null; x.cierre = { logro: '', sigue: [], incluye: {}, at: iso(), hasta: hoy() }; });
+      }
+    } else if (al && acceso !== 'cerrado') correo = await cerrar(al, { ahora: datos.cuando !== 'fin', correo: !!datos.reporte });
+    if (user) {
+      if (plan === 'basic') darBasic(user); else user.subscription = null;
+      await saveUser(user);
+    }
+    return json({ hecho: plan, correo });
   }
 
   if (b === 'ajustes') {
@@ -601,7 +666,7 @@ export async function mentoria({ req, seg, method, auth, body, dep }) {
           const u = D.ultimoCiclo(x);
           const desde = u.hasta > hoy() || D.accesoDe(al, aj) === 'gracia' ? u.hasta : hoy();
           x.ciclos.push({ desde, hasta: D.masMeses(desde, 1) });
-          x.estado = 'activo'; x.salida = null; x.cierre = null;
+          x.estado = x.activado ? 'activo' : 'invitado'; x.salida = null; x.cierre = null;
           if (p.meta) x.meta = { texto: p.meta, actual: 0, total: 0 };
           x.actividad = x.actividad && !vuelve ? x.actividad : iso();
         }
@@ -611,17 +676,8 @@ export async function mentoria({ req, seg, method, auth, body, dep }) {
       await C.intentar(() => C.correoPago(al, !!datos.ok, str(datos.nota, 300), hasta, resp));
       return ok();
     }
-    if (d === 'cerrar') {
-      const hasta = datos.ahora ? hoy() : D.ultimoCiclo(al).hasta;
-      await f((x) => {
-        x.estado = 'cerrado';
-        x.cierre = { logro: str(datos.logro, 2000), sigue: str(datos.sigue, 3000).split('\n').map((l) => l.replace(/^\s*(\d+[.)]|-)\s*/, '').trim()).filter(Boolean).slice(0, 8), incluye: { partida: true, numeros: true, acuerdos: true, notas: false, ...(datos.incluye || {}) }, at: iso(), hasta };
-        D.avisar(x, 'file', 'Tu reporte está listo', 'Descárgalo cuando quieras', '/mentoria/reporte');
-      });
-      const bytes = await reportePDF(al, await D.getSesiones());
-      return ok({ correo: datos.correo === false ? null : await C.intentar(() => C.correoReporte(al, bytes, true, resp)) });
-    }
-    if (d === 'reabrir') { await f((x) => { x.estado = 'activo'; x.cierre = null; x.salida = null; }); return ok(); }
+    if (d === 'cerrar') return ok({ correo: await cerrar(al, datos) });
+    if (d === 'reabrir') { await f((x) => { x.estado = x.activado ? 'activo' : 'invitado'; x.cierre = null; x.salida = null; }); return ok(); }
     if (d === 'borrar') {
       if (str(datos.confirmar) !== al.nombre) no(400, 'Escribe el nombre completo para confirmar');
       const st = await store(ARCHIVOS);

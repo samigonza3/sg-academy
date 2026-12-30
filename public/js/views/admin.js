@@ -518,32 +518,117 @@ async function editor(root, courseId) {
 }
 
 // ---------------- Usuarios ----------------
+const PLANES = { cursos: 'Solo cursos', basic: 'Basic', mentoria: 'Mentoría' };
+const enMentoria = (u) => !!u.mentoria && u.mentoria.acceso !== 'cerrado';
+const planDe = (u) => (enMentoria(u) ? 'mentoria' : u.subscription ? 'basic' : 'cursos');
+const dia = (f) => date(`${f}T12:00:00`);
+
+function planHtml(u) {
+  const m = u.mentoria;
+  const nota = (t) => `<div class="muted" style="font-size:.75rem">${t}</div>`;
+  const notaM = m && { invitado: 'invitación enviada, falta que active', activo: `${m.termina ? 'termina el' : 'hasta'} ${dia(m.hasta)}`, gracia: `venció el ${dia(m.hasta)}, en espera del pago`, vencido: `venció el ${dia(m.hasta)}` }[m.acceso];
+  const sub = u.subscription && `<span class="badge badge-info">${planName(u.subscription.plan)}</span>${nota(`hasta ${date(u.subscription.expiresAt)}`)}`;
+  if (enMentoria(u)) return `<span class="badge ${m.acceso === 'activo' ? 'badge-approved' : 'badge-pending'}">Mentoría</span>${nota(notaM)}${sub ? nota(`y ${planName(u.subscription.plan)} hasta ${date(u.subscription.expiresAt)}`) : ''}`;
+  return sub || '<span class="muted">Solo cursos</span>';
+}
+
 async function usuarios(root) {
-  const [users, courses] = await Promise.all([api('/admin/users'), api('/admin/courses')]);
+  let [users, courses] = await Promise.all([api('/admin/users'), api('/admin/courses')]);
   const title = (id) => courses.find((c) => c.id === id)?.title || 'Curso eliminado';
+  const ment = session.config?.mentoria || {};
   let q = '';
+  let filtro = '';
   const paint = () => {
-    const list = users.filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q));
-    root.querySelector('#ulist').innerHTML = list.length ? `<div class="table-wrap"><table class="table">
+    root.querySelector('#ucount').textContent = `${users.length} ${users.length === 1 ? 'persona' : 'personas'}: ${Object.keys(PLANES).map((k) => `${users.filter((u) => planDe(u) === k).length} en ${PLANES[k]}`).join(', ')}.`;
+    const list = users.filter((u) => (!q || `${u.name} ${u.email}`.toLowerCase().includes(q)) && (!filtro || planDe(u) === filtro));
+    root.querySelector('#ulist').innerHTML = list.length ? `<div class="table-wrap"><table class="table tabla-usuarios">
       <thead><tr><th>Estudiante</th><th>Plan</th><th>Cursos</th><th>Registro</th><th></th></tr></thead>
       <tbody>${list.map((u) => `<tr>
         <td><strong>${esc(u.name)}</strong><div class="muted" style="font-size:.78rem">${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</div></td>
-        <td>${u.subscription ? `<span class="badge ${u.subscription.plan === 'premium' ? 'badge-approved' : 'badge-info'}">${planName(u.subscription.plan)}</span><div class="muted" style="font-size:.75rem">hasta ${date(u.subscription.expiresAt)}</div>` : '<span class="muted">Ninguno</span>'}</td>
+        <td>${planHtml(u)}</td>
         <td>${(u.purchases || []).length}</td>
-        <td class="muted">${date(u.createdAt)}</td>
-        <td><div class="actions"><button class="btn btn-soft btn-sm" data-manage="${esc(u.email)}">Gestionar acceso</button></div></td>
+        <td class="muted">${u.sinCuenta ? 'Sin cuenta aún' : date(u.createdAt)}</td>
+        <td><div class="actions" style="flex-wrap:nowrap"><button class="btn btn-primary btn-sm" data-plan="${esc(u.email)}">Cambiar plan</button>${u.sinCuenta ? '' : `<button class="btn btn-soft btn-sm" data-manage="${esc(u.email)}">Más</button>`}</div></td>
       </tr>`).join('')}</tbody></table></div>` : `<div class="card empty">${icon('users')}<p>${users.length ? 'Sin resultados' : 'Aún no hay estudiantes registrados.'}</p></div>`;
     root.querySelectorAll('[data-manage]').forEach((b) => b.addEventListener('click', () => manage(users.find((u) => u.email === b.dataset.manage))));
+    root.querySelectorAll('[data-plan]').forEach((b) => b.addEventListener('click', () => cambiarPlan(users.find((u) => u.email === b.dataset.plan))));
+  };
+
+  const cambiarPlan = (u) => {
+    const actual = planDe(u);
+    const m = u.mentoria;
+    // Todavía está dentro del mes que pagó, aunque la mentoría ya tenga fecha de cierre
+    const reabre = !!m && m.acceso === 'activo' && m.termina;
+    const renueva = m?.acceso === 'vencido';
+    const usd = Number(ment.usd) || 0;
+    const detalle = {
+      cursos: 'Entra solo a los cursos que compró y al marketplace.',
+      basic: 'Entra a todos los cursos durante 12 meses.',
+      mentoria: 'Entra a la app de la mentoría 1 a 1. Conserva sus cursos y su Basic.',
+    };
+    modal(`
+      <h3>Plan de ${esc(u.name)}</h3><p class="muted" style="margin-top:-6px">${esc(u.email)}</p>
+      <div class="plan-ops" role="radiogroup" aria-label="Plan">
+        ${Object.keys(PLANES).map((k) => `<label class="plan-op"><input type="radio" name="plan" value="${k}" ${k === actual ? 'checked' : ''} ${k === 'basic' && u.sinCuenta ? 'disabled' : ''}/><span><strong>${PLANES[k]}</strong>${k === actual ? ' <span class="badge badge-info">Plan actual</span>' : ''}<small>${k === 'basic' && u.sinCuenta ? 'Primero tiene que crear su cuenta en la Academy.' : detalle[k]}</small></span></label>`).join('')}
+      </div>
+      <div id="planExtra"></div>
+      ${enMentoria(u) ? `<a href="#/panel/alumno/${esc(m.id)}" data-close style="display:inline-block;margin-top:12px;font-size:.88rem;font-weight:700">Abrir su ficha de mentoría</a>` : ''}
+      <div class="modal-actions"><button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" data-ok disabled>Guardar cambio</button></div>`,
+    (el, close) => {
+      const extra = el.querySelector('#planExtra');
+      const ok = el.querySelector('[data-ok]');
+      const elegido = () => el.querySelector('[name=plan]:checked').value;
+      const sale = () => enMentoria(u) && elegido() !== 'mentoria';
+      const pinta = () => {
+        const k = elegido();
+        const reabrir = k === 'mentoria' && reabre;
+        const renovar = k === 'mentoria' && renueva;
+        ok.disabled = k === actual && !reabrir && !renovar;
+        ok.textContent = renovar ? 'Renovar un mes' : reabrir ? 'Que continúe en la mentoría' : ok.disabled ? 'Guardar cambio' : `Pasar a ${PLANES[k]}`;
+        let h = '';
+        if (reabrir) h = `<div class="notice">Su mentoría termina el ${dia(m.hasta)}. Puedes dejar que continúe, sin cobrarle otra vez este mes.</div>`;
+        else if (k === 'mentoria' && (k !== actual || renovar)) {
+          h = `<div class="field"><label for="planPago">Pago del mes</label><select class="input" id="planPago">
+            <option value="cop">Ya pagó ${cop(ment.precio)}</option><option value="usd">Ya pagó USD ${usd}</option><option value="cortesia">Cortesía, no cuenta como venta</option></select></div>
+            <div class="notice">${m ? 'Vuelve con todo su historial y le llega un correo de confirmación.' : 'Le llega un correo para activar la mentoría y crear su contraseña. Ocupa un cupo desde ahora.'}</div>`;
+        } else if (sale() && m.acceso === 'invitado') h = '<div class="notice">Se cancela la invitación y se libera el cupo.</div>';
+        else if (sale()) {
+          h = `${m.acceso === 'activo' ? `<div class="field"><label for="planCuando">¿Cuándo sale de la mentoría?</label><select class="input" id="planCuando"><option value="fin">Al terminar el mes que pagó, el ${dia(m.hasta)}</option><option value="ahora">Ahora mismo</option></select></div>` : ''}
+            <label class="row" style="margin-bottom:14px;font-size:.9rem;flex-wrap:nowrap"><input type="checkbox" id="planReporte" checked /> Enviarle su reporte en PDF por correo</label>
+            <div class="notice">Su historial queda guardado y puede volver después.</div>`;
+        }
+        if (k === 'cursos' && u.subscription) h += `<div class="notice" style="margin-top:10px">Pierde el ${planName(u.subscription.plan)} que tenía hasta el ${date(u.subscription.expiresAt)}.</div>`;
+        extra.innerHTML = h;
+      };
+      el.querySelectorAll('[name=plan]').forEach((r) => r.addEventListener('change', pinta));
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        const plan = elegido();
+        const alFinal = extra.querySelector('#planCuando')?.value === 'fin';
+        try {
+          const r = await api('/mentoria/panel/plan', { method: 'POST', body: {
+            email: u.email, plan, pago: extra.querySelector('#planPago')?.value || 'cop',
+            cuando: extra.querySelector('#planCuando')?.value || 'ahora', reporte: !!extra.querySelector('#planReporte')?.checked,
+          } });
+          close();
+          const falla = r.correo === false;
+          toast(falla ? 'El plan cambió, pero el correo no salió. Reenvíalo desde su ficha de mentoría.' : r.hecho === 'invitada' ? 'Listo. Le enviamos el correo para activar la mentoría.' : alFinal ? `Listo. ${u.name} sigue en la mentoría hasta el ${dia(m.hasta)} y luego queda en ${PLANES[plan]}.` : `Listo. ${u.name} quedó en ${PLANES[plan]}.`, falla ? 'err' : 'ok');
+          users = await api('/admin/users');
+          paint();
+        } catch (e) { toast(e.message, 'err'); ok.disabled = false; }
+      });
+      pinta();
+    });
   };
 
   const manage = (u) => {
     const close = modal(`
       <h3>${esc(u.name)}</h3><p class="muted" style="margin-top:-6px">${esc(u.email)}</p>
-      <div class="notice" style="margin-bottom:16px">${u.subscription ? `Plan <strong>${planName(u.subscription.plan)}</strong> hasta el ${date(u.subscription.expiresAt)}.` : 'Sin plan anual activo.'}</div>
-      <h4 style="font-size:.9rem">Dar acceso manual</h4>
+      <div class="notice" style="margin-bottom:16px">${planHtml(u)}</div>
+      <h4 style="font-size:.9rem">Dar acceso adicional</h4>
       <div class="row" style="margin-bottom:12px">
-        <button class="btn btn-soft btn-sm" data-a="basic">+12 meses Basic</button>
-        ${u.subscription ? '<button class="btn btn-ghost btn-sm" data-a="revoke-sub">Quitar plan</button>' : ''}
+        <button class="btn btn-soft btn-sm" data-a="basic">Sumar 12 meses de Basic</button>
+        ${u.subscription ? '<button class="btn btn-ghost btn-sm" data-a="revoke-sub">Quitar Basic</button>' : ''}
       </div>
       <div class="row" style="margin-bottom:18px">
         <select class="input input-sm grow" id="grantCourse">${courses.filter((c) => !(u.purchases || []).includes(c.id)).map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('') || '<option value="">Ya tiene todos</option>'}</select>
@@ -576,10 +661,13 @@ async function usuarios(root) {
 
   root.innerHTML = `
     <div class="row between"><h1 style="font-size:1.7rem;margin:0">Usuarios</h1>
-      <input class="input input-sm" id="uq" placeholder="Buscar por nombre o correo" style="max-width:280px" aria-label="Buscar usuario" /></div>
-    <p class="muted" style="margin-top:8px">${users.length} estudiantes registrados. Puedes dar o quitar acceso manualmente.</p>
+      <a class="btn btn-soft btn-sm" href="#/panel/invitar">${icon('plus')} Invitar a la mentoría</a></div>
+    <p class="muted" id="ucount" style="margin-top:8px"></p>
+    <div class="row" style="margin-bottom:14px"><input class="input input-sm grow" id="uq" placeholder="Buscar por nombre o correo" aria-label="Buscar usuario" />
+      <select class="input input-sm" id="uplan" style="width:auto" aria-label="Filtrar por plan"><option value="">Todos los planes</option>${Object.entries(PLANES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
     <div id="ulist"></div>`;
   root.querySelector('#uq').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); paint(); });
+  root.querySelector('#uplan').addEventListener('change', (e) => { filtro = e.target.value; paint(); });
   paint();
 }
 

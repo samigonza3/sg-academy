@@ -23,7 +23,7 @@ export async function restablecerView(el, _p, query) {
       const r = await api('/auth/reset', { method: 'POST', body: { token: query.token || '', ...formulario(el.querySelector('form')) } });
       session.token = r.token;
       await loadMe();
-      go(session.me?.mentoria ? '/mentoria' : '/aula');
+      go(session.me?.mentoriaVigente ? '/mentoria' : '/aula');
     }, el),
   });
 }
