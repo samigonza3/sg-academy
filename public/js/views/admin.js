@@ -6,12 +6,13 @@ import {
 import { go, refreshPending, setBrand } from '../app.js';
 import { pintar } from '../mentoria/base.js';
 import { marco, acciones } from '../mentoria/admin-marco.js';
+import { inicio } from './inicio.js';
 import { authFormHtml, mountAuthForm } from './auth.js';
 
-export async function adminView(el, [section = 'usuarios', id]) {
+export async function adminView(el, [section = 'inicio', id]) {
   if (!isAdmin()) document.body.classList.remove('mm-on');
   if (!session.me) {
-    el.innerHTML = `<section class="auth-wrap"><div class="card auth-card"><span class="eyebrow">${icon('shield')} Admin</span>
+    el.innerHTML = `<section class="auth-wrap"><div class="card auth-card"><span class="eyebrow">${icon('shield')} SG Administrador</span>
       <h1 style="margin-top:14px">Acceso de administrador</h1><p class="muted">Ingresa con el correo y la contraseña de admin configurados en Netlify.</p><div id="authBox">${authFormHtml('login')}</div></div></section>`;
     const box = el.querySelector('#authBox');
     box.querySelector('.seg').remove();
@@ -23,12 +24,12 @@ export async function adminView(el, [section = 'usuarios', id]) {
     return;
   }
 
-  const views = { usuarios, resumen, cursos, curso: editor, pagos, ajustes };
-  const clave = views[section] ? section : 'usuarios';
+  const views = { inicio, usuarios, resumen, cursos, curso: editor, pagos, ajustes };
+  const clave = views[section] ? section : 'inicio';
   const activo = { resumen: 'Resumen', cursos: 'Catálogo', curso: 'Catálogo', pagos: 'Pagos', ajustes: 'Ajustes' }[clave];
-  pintar(el, `<div class="m-desk adm-marco">${marco({ area: clave === 'usuarios' ? 'usuarios' : 'cursos', activo, cuerpo: `<div id="adm">${spinner()}</div>`, clase: 'adm-panel' })}</div>`, acciones);
+  pintar(el, `<div class="m-desk ${clave === 'inicio' ? 'mm' : ''} adm-marco">${marco({ area: ['inicio', 'usuarios'].includes(clave) ? clave : 'cursos', activo, cuerpo: `<div id="adm">${spinner()}</div>`, clase: `adm-panel${clave === 'inicio' ? ' m-panel' : ''}` })}</div>`, acciones);
   refreshPending();
-  await views[clave](el.querySelector('#adm'), id);
+  await views[clave](el.querySelector('#adm'), id, planDe);
 }
 
 // ---------------- Resumen ----------------

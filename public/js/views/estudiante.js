@@ -13,7 +13,7 @@ const NAV = [['Mis cursos', '/aula', 'video'], ['Marketplace', '/aula/cursos', '
 function pantalla(el, activo, cuerpo, acciones = {}, listo) {
   const m = session.me;
   const items = m.mentoria ? [...NAV, ['Mi mentoría', '/mentoria', 'route']] : NAV;
-  const pie = `${isAdmin() ? `<a href="#/admin">${ic('gear', 18)}Panel admin</a>` : ''}<a href="#/">${ic('back', 18)}Ir al sitio</a>${quien(m.name)}`;
+  const pie = `${isAdmin() ? `<a href="#/admin">${ic('gear', 18)}SG Administrador</a>` : ''}<a href="#/">${ic('back', 18)}Ir al sitio</a>${quien(m.name)}`;
   pintar(el, `<div class="mm m-desk">${lateral(esc(session.config.siteName || 'SG Academy'), items, activo, pie)}<div class="m-cuerpo m-ancho">${HAZ}<header class="m-head"><strong>${esc(session.config.siteName || 'SG Academy')}</strong>${temaBtn()}</header><div class="m-main">${cuerpo}</div><nav-cel></nav-cel></div></div>`.replace('<nav-cel></nav-cel>', inferior(items, activo, `n${items.length}`)), acciones, listo);
 }
 const entrar = (el, ruta) => { document.body.classList.remove('mm-on'); requireLogin(el, ruta); };
