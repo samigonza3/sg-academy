@@ -20,8 +20,8 @@ export async function accountView(el) {
           <span class="eyebrow">Plan</span>
           ${plan
             ? `<h3 style="margin-top:14px">${planName(plan)}</h3><p class="muted">Activo hasta el <strong>${date(me.subscription.expiresAt)}</strong>.</p>
-               <div class="row">${plan === 'basic' ? '<a class="btn btn-primary btn-sm" href="#/checkout/premium">Subir a Premium</a>' : '<a class="btn btn-primary btn-sm" href="#/mentoria">Agendar mentoría</a>'}<a class="btn btn-ghost btn-sm" href="#/checkout/${plan}">Renovar</a></div>`
-            : `<h3 style="margin-top:14px">Sin plan anual</h3><p class="muted">Desbloquea todos los cursos con Basic o suma mentoría con Premium.</p><a class="btn btn-primary btn-sm" href="#/precios">Ver planes</a>`}
+               <div class="row"><a class="btn btn-primary btn-sm" href="#/checkout/basic">Renovar</a></div>`
+            : `<h3 style="margin-top:14px">Sin plan anual</h3><p class="muted">Desbloquea todos los cursos con Basic.</p><a class="btn btn-primary btn-sm" href="#/precios">Ver planes</a>`}
           ${owned.length ? `<h4 style="margin-top:20px;font-size:.9rem">Cursos comprados</h4><ul style="padding-left:18px;margin:0" class="text-2">${owned.map((c) => `<li><a href="#/curso/${esc(c.slug)}">${esc(c.title)}</a></li>`).join('')}</ul>` : ''}
         </div>
         <form class="card" id="profileForm">

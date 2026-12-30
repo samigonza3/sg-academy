@@ -8,7 +8,6 @@ import { classroomView } from './views/classroom.js';
 import { checkoutView } from './views/checkout.js';
 import { authView, verifyView } from './views/auth.js';
 import { accountView } from './views/account.js';
-import { mentorshipView } from './views/mentorship.js';
 import { adminView } from './views/admin.js';
 
 const view = document.getElementById('view');
@@ -19,12 +18,13 @@ const routes = [
   [/^\/precios$/, pricingView],
   [/^\/curso\/([^/]+)(?:\/([^/]+))?$/, courseView],
   [/^\/aula$/, classroomView],
-  [/^\/checkout\/(course|basic|premium)(?:\/([^/]+))?$/, checkoutView],
+  [/^\/checkout\/(course|basic)(?:\/([^/]+))?$/, checkoutView],
   [/^\/ingresar$/, (el, p, q) => authView(el, 'login', q)],
   [/^\/registro$/, (el, p, q) => authView(el, 'register', q)],
   [/^\/verificar$/, (el, p, q) => verifyView(el, q)],
   [/^\/cuenta$/, accountView],
-  [/^\/mentoria$/, mentorshipView],
+  // Enlaces antiguos del plan Premium
+  [/^\/(?:mentoria|checkout\/premium)$/, pricingView],
   [/^\/admin(?:\/([a-z]+))?(?:\/([^/]+))?$/, adminView],
 ];
 
@@ -90,8 +90,7 @@ function renderChrome(path) {
     ['/', 'Inicio', (p) => p === '/'],
     ['/marketplace', 'Marketplace', (p) => p.startsWith('/marketplace')],
     ...(me ? [['/aula', 'Mi aula', (p) => p.startsWith('/aula') || p.startsWith('/curso')]] : []),
-    ['/precios', 'Precios', (p) => p.startsWith('/precios') || p.startsWith('/checkout')],
-    ['/mentoria', 'Mentoría 1:1', (p) => p.startsWith('/mentoria')],
+    ['/precios', 'Precios', (p) => p.startsWith('/precios') || p.startsWith('/checkout') || p === '/mentoria'],
     ...(isAdmin() ? [['/admin', `Admin${pendingCount ? ` <span class="badge badge-count">${pendingCount}</span>` : ''}`, (p) => p.startsWith('/admin')]] : []),
   ];
   document.getElementById('tabs').innerHTML = tabs
@@ -142,7 +141,7 @@ async function refreshPending() {
 async function boot() {
   paintThemeBtn();
   document.getElementById('year').textContent = new Date().getFullYear();
-  try { session.config = await api('/config'); setBrand(session.config.siteName); } catch { session.config = { prices: { course: 20, basic: 50, premium: 100 }, copRate: 4000 }; }
+  try { session.config = await api('/config'); setBrand(session.config.siteName); } catch { session.config = { prices: { course: 20, basic: 50 }, copRate: 4000 }; }
   await loadMe();
   window.addEventListener('hashchange', render);
   await render();

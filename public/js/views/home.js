@@ -13,18 +13,17 @@ export async function homeView(el) {
   <section class="hero">
     <canvas data-stars></canvas>
     <div class="container">
-      <span class="eyebrow">${icon('star')} Cursos prácticos + mentoría</span>
+      <span class="eyebrow">${icon('star')} Cursos prácticos para vender en internet</span>
       <h1>Aprende con un sistema y convierte tu conocimiento en <span class="glow">resultados</span></h1>
-      <p class="lead">La mayoría consume tutoriales sueltos y no aplica nada. Aquí sigues una ruta clara, lección por lección, con plantillas y acompañamiento real.</p>
+      <p class="lead">La mayoría consume tutoriales sueltos y no aplica nada. Aquí sigues una ruta clara, lección por lección, con plantillas y recursos.</p>
       <div class="row" style="justify-content:center">
         <a class="btn btn-primary btn-lg" href="#/marketplace">Explorar cursos ${icon('right')}</a>
         <a class="btn btn-ghost btn-lg" href="#/precios">Ver planes</a>
       </div>
       <p class="note">100% práctico. Pagas con Llave Bre-B en segundos.</p>
-      <div class="stats-strip">
+      <div class="stats-strip two">
         <div class="stat-pill"><strong>${courses.length}</strong><span>cursos disponibles</span></div>
         <div class="stat-pill"><strong>${lessons}</strong><span>lecciones en video</span></div>
-        <div class="stat-pill"><strong>1:1</strong><span>mentoría en Premium</span></div>
       </div>
     </div>
   </section>
@@ -45,7 +44,7 @@ export async function homeView(el) {
     <div class="container">
       <div class="center" style="margin-bottom:36px"><span class="eyebrow">Cómo funciona</span><h2 style="margin-top:12px">De cero a aprendiendo en 3 pasos</h2></div>
       <div class="steps">
-        <div class="card step"><div class="step-num">1</div><h3>Elige tu plan</h3><p class="muted">Un curso puntual por $${cfg.prices.course} USD o todo el catálogo con Basic o Premium.</p></div>
+        <div class="card step"><div class="step-num">1</div><h3>Elige tu plan</h3><p class="muted">Un curso puntual por $${cfg.prices.course} USD o todo el catálogo con Basic.</p></div>
         <div class="card step"><div class="step-num">2</div><h3>Paga con Llave Bre-B</h3><p class="muted">Transfiere desde tu banco o billetera y sube el comprobante. Sin tarjetas.</p></div>
         <div class="card step"><div class="step-num">3</div><h3>Entra a tu aula</h3><p class="muted">Validamos tu pago y desbloqueas tus cursos con seguimiento de progreso.</p></div>
       </div>

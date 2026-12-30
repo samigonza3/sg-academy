@@ -4,13 +4,13 @@ Plataforma de cursos estilo comunidad (inspirada en Skool) con marketplace, plan
 
 ## Qué incluye
 
-- **Inicio, Marketplace y Precios**: curso individual $20 USD, Basic anual $50 (todos los cursos), Premium anual $100 (todo + mentoría 1:1). Los precios se editan desde Admin.
+- **Inicio, Marketplace y Precios**: curso individual $20 USD, Basic anual $50 (todos los cursos). Los precios se editan desde Admin.
 - **Checkout con Llave Bre-B**: el estudiante crea su cuenta, ve tu llave, el monto en COP (según la TRM que configures), transfiere y sube el comprobante.
 - **Aprobación manual**: en Admin, Pagos ves el comprobante y apruebas. El acceso se activa al instante (curso de por vida o 12 meses de plan).
 - **Aula**: módulos y lecciones con video (YouTube no listado, Vimeo, Loom, Drive o MP4), notas, recursos y progreso por lección. Clases gratis de vista previa.
-- **Mentoría 1:1** solo para Premium: enlace a tu calendario y formulario de solicitud.
+- El plan Premium se retiró el 30 dic 2026. Quien lo tenga conserva su acceso hasta que venza. La mentoría 1 a 1 se vende en samuelgonzalez.org.
 - **Admin**: resumen de ingresos, editor de cursos, pagos, usuarios (dar o quitar acceso) y ajustes.
-- **Netlify Forms**: `pagos` (aviso de cada comprobante nuevo) y `mentoria` (solicitudes). Activa las notificaciones por correo en Netlify.
+- **Netlify Forms**: `pagos` (aviso de cada comprobante nuevo). Activa las notificaciones por correo en Netlify.
 - **Netlify Blobs** como base de datos (usuarios, cursos, órdenes, progreso, imágenes y comprobantes). No requiere configuración.
 
 ## Desplegar en Netlify
@@ -24,8 +24,8 @@ Plataforma de cursos estilo comunidad (inspirada en Skool) con marketplace, plan
    - `AUTH_SECRET`: texto aleatorio largo (mínimo 16 caracteres, ideal 40+)
    - Opcional, para verificar el correo al registrarse (con Brevo): `BREVO_API_KEY` y `MAIL_FROM` (remitente de un dominio autenticado en Brevo). Con las dos, el registro envía un enlace y responde igual exista o no la cuenta. Sin ellas, la cuenta se crea al instante. `/api/health` muestra el estado en `emailVerification`. `APP_URL` cambia la base de los enlaces (por defecto `https://academy.samuelgonzalez.org`).
 3. Vuelve a desplegar. Entra a `tu-sitio.netlify.app/#/admin` con tu correo y contraseña de admin.
-4. En **Admin > Ajustes** configura tu Llave Bre-B, titular, banco, QR (opcional), TRM y el enlace de agenda para mentorías.
-5. En Netlify, **Forms > Form notifications**, agrega un correo para el formulario `pagos` y `mentoria`.
+4. En **Admin > Ajustes** configura tu Llave Bre-B, titular, banco, QR (opcional) y TRM.
+5. En Netlify, **Forms > Form notifications**, agrega un correo para el formulario `pagos`.
 
 6. Dominio: en **Domain management > Add a domain** agrega `academy.samuelgonzalez.org`. Si el DNS de samuelgonzalez.org está en Netlify se configura solo; si está en otro proveedor, crea un registro **CNAME** `academy` apuntando a `tu-sitio.netlify.app`. Netlify emite el certificado HTTPS automáticamente.
 

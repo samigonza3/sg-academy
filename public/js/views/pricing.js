@@ -9,7 +9,8 @@ export function plansHtml() {
   const copLine = (usd) => (copRate ? `Aprox. ${cop(usd * copRate)} pagando con Bre-B` : '');
   const cta = (p, label, primary) => {
     if (plan === p) return `<span class="btn btn-soft btn-block">Tu plan actual</span>`;
-    if (plan === 'premium' && p === 'basic') return `<span class="btn btn-ghost btn-block" aria-disabled="true">Incluido en Premium</span>`;
+    // Cuentas con el antiguo Premium: conservan su acceso hasta que venza
+    if (plan === 'premium' && p === 'basic') return `<span class="btn btn-soft btn-block">Incluido en tu plan</span>`;
     return `<a class="btn ${primary ? 'btn-primary' : 'btn-ghost'} btn-block" href="#/checkout/${p}">${label}</a>`;
   };
   return `
@@ -41,19 +42,6 @@ export function plansHtml() {
       </ul>
       ${cta('basic', 'Quiero Basic', true)}
     </div>
-    <div class="card plan card-hover">
-      <h3>Premium anual</h3>
-      <p class="muted">Acompañamiento directo para avanzar más rápido.</p>
-      <div class="amount">$${prices.premium}<small> USD / año</small></div>
-      <div class="cop">${copLine(prices.premium)}</div>
-      <ul>
-        ${li('Todo lo del plan Basic')}
-        ${li('<strong>Mentoría 1:1</strong> para revisar tu caso')}
-        ${li('Agenda prioritaria de sesiones')}
-        ${li('Feedback sobre tus campañas o proyectos')}
-      </ul>
-      ${cta('premium', 'Quiero Premium', false)}
-    </div>
   </div>`;
 }
 
@@ -64,7 +52,7 @@ export function faqHtml() {
     ['¿Cuánto tarda en activarse mi acceso?', `Validamos cada pago manualmente. Normalmente en menos de ${h} horas tienes tu acceso activo y lo ves en Mi aula.`],
     ['¿Por qué el precio está en dólares?', 'Los precios de referencia están en USD. Al pagar con Bre-B te mostramos el valor equivalente en pesos colombianos.'],
     ['¿Qué pasa cuando termina mi plan anual?', 'Puedes renovarlo con el mismo proceso. Si no renuevas, pierdes acceso a los cursos del plan, pero conservas los cursos que hayas comprado de forma individual.'],
-    ['¿Cómo funciona la mentoría 1:1?', 'Con el plan Premium entras a la sección Mentoría, agendas tu sesión y llegas con tu caso. La revisamos juntos y sales con un plan de acción.'],
+    ['¿Los planes incluyen mentoría 1 a 1?', 'No. La academia incluye los cursos y sus recursos. La mentoría 1 a 1 se contrata aparte, en samuelgonzalez.org/vender-en-internet.'],
   ];
   return `<div class="faq">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
 }

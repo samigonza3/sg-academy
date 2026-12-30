@@ -7,7 +7,6 @@ import { pageHero } from './common.js';
 const PLAN_INCLUDES = {
   course: ['Acceso de por vida a este curso', 'Lecciones, plantillas y recursos', 'Seguimiento de progreso'],
   basic: ['Todos los cursos durante 12 meses', 'Cursos nuevos incluidos', 'Plantillas y recursos'],
-  premium: ['Todo lo de Basic durante 12 meses', 'Mentoría 1:1', 'Agenda prioritaria'],
 };
 
 export async function checkoutView(el, [plan, courseRef]) {
@@ -20,10 +19,6 @@ export async function checkoutView(el, [plan, courseRef]) {
     if (session.me && ownsCourse(course.id)) { toast('Ya tienes acceso a este curso', 'ok'); return go(`/curso/${course.slug}`); }
   }
   const current = activePlan();
-  if (session.me && !isAdmin() && plan !== 'course' && current === 'premium') {
-    toast('Tu plan Premium ya incluye todo', 'ok');
-    return go('/aula');
-  }
 
   const amountUsd = plan === 'course' ? course.price : cfg.prices[plan];
   const amountCop = Math.round(amountUsd * (cfg.copRate || 0));
@@ -40,8 +35,7 @@ export async function checkoutView(el, [plan, courseRef]) {
         <ul class="howto" style="margin:14px 0 18px">${PLAN_INCLUDES[plan].map((t) => `<li style="align-items:center">${esc(t)}</li>`).join('')}</ul>
         <div class="summary-line"><span class="muted">Precio</span><strong>${usd(amountUsd)}</strong></div>
         ${cfg.copRate ? `<div class="summary-line"><span class="muted">A pagar con Bre-B</span><strong>${cop(amountCop)}</strong></div>` : ''}
-        ${current && plan !== 'course' && current !== plan ? `<p class="notice" style="margin-top:12px">Tienes Basic activo. Al pasar a Premium se suman 12 meses desde tu fecha de vencimiento actual.</p>` : ''}
-        ${current === plan ? `<p class="notice" style="margin-top:12px">Ya tienes este plan. Este pago renueva 12 meses más.</p>` : ''}
+        ${current && plan !== 'course' ? `<p class="notice" style="margin-top:12px">Ya tienes un plan activo. Este pago suma 12 meses desde tu fecha de vencimiento.</p>` : ''}
         <p class="muted" style="font-size:.8rem;margin:14px 0 0">${icon('shield')} Activamos tu acceso cuando verificamos el pago (menos de ${cfg.approvalHours || 12} h).</p>
       </aside>
     </div></section>`;

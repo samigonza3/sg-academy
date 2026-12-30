@@ -62,7 +62,7 @@ async function resumen(root) {
       <div class="card kpi"><span>Pagos por revisar</span><strong>${s.pending}</strong></div>
       <div class="card kpi"><span>Ingresos aprobados</span><strong>${usd(s.revenueUsd).replace(' USD', '')}</strong><small class="muted">${cop(s.revenueCop)}</small></div>
       <div class="card kpi"><span>Estudiantes</span><strong>${s.users}</strong></div>
-      <div class="card kpi"><span>Planes activos</span><strong>${s.activeSubs}</strong><small class="muted">${s.premium} Premium</small></div>
+      <div class="card kpi"><span>Planes activos</span><strong>${s.activeSubs}</strong>${s.premium ? `<small class="muted">${s.premium} con el Premium anterior</small>` : ''}</div>
       <div class="card kpi"><span>Cursos publicados</span><strong>${s.published}/${s.courses}</strong></div>
     </div>
     <div class="row between" style="margin:32px 0 12px"><h2 style="font-size:1.2rem;margin:0">Pagos pendientes</h2><a class="btn btn-ghost btn-sm" href="#/admin/pagos">Ver todos</a></div>
@@ -543,7 +543,6 @@ async function usuarios(root) {
       <h4 style="font-size:.9rem">Dar acceso manual</h4>
       <div class="row" style="margin-bottom:12px">
         <button class="btn btn-soft btn-sm" data-a="basic">+12 meses Basic</button>
-        <button class="btn btn-soft btn-sm" data-a="premium">+12 meses Premium</button>
         ${u.subscription ? '<button class="btn btn-ghost btn-sm" data-a="revoke-sub">Quitar plan</button>' : ''}
       </div>
       <div class="row" style="margin-bottom:18px">
@@ -619,14 +618,12 @@ async function ajustes(root) {
           <div class="field"><label>Curso individual (USD)</label><input class="input" type="number" min="0" name="price_course" value="${esc(s.prices.course)}" /><span class="hint">Valor por defecto. Cada curso puede tener el suyo.</span></div>
           <div class="field"><label>TRM para Bre-B (COP por 1 USD)</label><input class="input" type="number" min="0" name="copRate" value="${esc(s.copRate)}" /></div>
           <div class="field"><label>Basic anual (USD)</label><input class="input" type="number" min="0" name="price_basic" value="${esc(s.prices.basic)}" /></div>
-          <div class="field"><label>Premium anual (USD)</label><input class="input" type="number" min="0" name="price_premium" value="${esc(s.prices.premium)}" /></div>
           <div class="field"><label>Horas promedio de activación</label><input class="input" type="number" min="1" name="approvalHours" value="${esc(s.approvalHours)}" /></div>
         </div>
       </div>
       <div class="card">
-        <h3>Mentoría y soporte</h3>
+        <h3>Soporte</h3>
         <div class="form-grid">
-          <div class="field" style="grid-column:1/-1"><label>Enlace de agenda para Premium (Calendly, Google Calendar...)</label><input class="input" name="mentorshipUrl" value="${esc(s.mentorshipUrl)}" placeholder="https://calendly.com/..." /></div>
           <div class="field"><label>WhatsApp (con indicativo, ej: 573001234567)</label><input class="input" name="whatsapp" value="${esc(s.whatsapp)}" /></div>
           <div class="field"><label>Correo de soporte</label><input class="input" name="supportEmail" value="${esc(s.supportEmail)}" /></div>
         </div>
@@ -649,7 +646,7 @@ async function ajustes(root) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
-    const body = { ...d, prices: { course: d.price_course, basic: d.price_basic, premium: d.price_premium } };
+    const body = { ...d, prices: { course: d.price_course, basic: d.price_basic } };
     try {
       const saved = await api('/admin/settings', { method: 'PUT', body });
       session.config = { ...session.config, ...saved };

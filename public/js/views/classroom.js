@@ -25,7 +25,6 @@ export async function classroomView(el) {
         : `<div class="card empty">${icon('book')}<h3>Tu aula está vacía</h3><p>Compra un curso o activa un plan anual. Si ya pagaste, tu acceso aparecerá aquí cuando validemos el comprobante.</p>
             <div class="row" style="justify-content:center"><a class="btn btn-primary" href="#/precios">Ver planes</a><a class="btn btn-ghost" href="#/cuenta">Estado de mis pagos</a></div></div>`}
       ${others.length ? `<h2 style="font-size:1.3rem;margin-top:48px">Disponibles en el marketplace</h2><div class="grid grid-3">${others.map((c) => courseCard(c)).join('')}</div>` : ''}
-      ${plan === 'premium' || isAdmin() ? `<div class="card row between" style="margin-top:36px"><div><h3 style="margin:0">Tu mentoría 1:1</h3><p class="muted" style="margin:4px 0 0">Agenda tu sesión y llega con tu caso listo.</p></div><a class="btn btn-primary" href="#/mentoria">${icon('calendar')} Agendar</a></div>` : ''}
     </div></section>`;
   stars(el.querySelector('[data-stars]'));
 }

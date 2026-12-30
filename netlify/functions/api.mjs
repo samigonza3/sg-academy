@@ -13,7 +13,8 @@ export const config = { path: '/api/*' };
 
 const YEAR_MS = 365 * 864e5;
 const MAX_UPLOAD = 4.5 * 1024 * 1024;
-const PLANS = ['course', 'basic', 'premium'];
+// Planes a la venta. 'premium' se retiró: quien lo tenga conserva su acceso hasta que venza.
+const PLANS = ['course', 'basic'];
 const MIN = 60 * 1000;
 const VERIFY_TTL = 24 * 60 * MIN;
 const pendingKey = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -43,8 +44,7 @@ const DEFAULT_SETTINGS = {
   brebBank: '',
   qr: '',
   copRate: 4000,
-  prices: { course: 20, basic: 50, premium: 100 },
-  mentorshipUrl: '',
+  prices: { course: 20, basic: 50 },
   whatsapp: '',
   supportEmail: '',
   approvalHours: 12,
@@ -251,7 +251,7 @@ function applyGrant(user, plan, courseId) {
   } else {
     const current = activeSub(user);
     const start = current ? new Date(current.expiresAt).getTime() : Date.now();
-    // Si sube de basic a premium se mantiene la fecha restante y se actualiza el plan
+    // Quien ya tenía premium lo conserva al sumar meses
     const plans = { basic: 1, premium: 2 };
     const finalPlan = current && plans[current.plan] > plans[plan] ? current.plan : plan;
     user.subscription = {
@@ -287,7 +287,7 @@ async function route(req, context) {
   if (a === 'config' && method === 'GET') {
     const s = await getSettings();
     return json({
-      siteName: s.siteName, tagline: s.tagline, prices: s.prices, copRate: s.copRate,
+      siteName: s.siteName, tagline: s.tagline, prices: { course: s.prices.course, basic: s.prices.basic }, copRate: s.copRate,
       brebKey: s.brebKey, brebKeyType: s.brebKeyType, brebHolder: s.brebHolder, brebBank: s.brebBank,
       qr: s.qr, whatsapp: s.whatsapp, supportEmail: s.supportEmail, approvalHours: s.approvalHours,
     });
@@ -411,7 +411,7 @@ async function route(req, context) {
 
   if (a === 'me' && method === 'GET') {
     requireUser();
-    if (auth.role === 'admin') return json({ email: auth.sub, name: 'Administrador', role: 'admin', purchases: [], subscription: { plan: 'premium', expiresAt: null } });
+    if (auth.role === 'admin') return json({ email: auth.sub, name: 'Administrador', role: 'admin', purchases: [], subscription: { plan: 'basic', expiresAt: null } });
     const user = await getUser(auth.sub);
     if (!user) throw new HttpError(401, 'Sesión inválida');
     return json(cleanUser(user));
@@ -587,8 +587,8 @@ async function route(req, context) {
         if (action === 'course') {
           if (!(await getJSON('courses', courseId || ''))) throw new HttpError(400, 'Curso inválido');
           applyGrant(user, 'course', courseId);
-        } else if (action === 'basic' || action === 'premium') {
-          applyGrant(user, action);
+        } else if (action === 'basic') {
+          applyGrant(user, 'basic');
         } else if (action === 'revoke-sub') {
           user.subscription = null;
         } else if (action === 'revoke-course') {
@@ -623,9 +623,7 @@ async function route(req, context) {
           prices: {
             course: Math.max(0, Number(input.prices?.course) || 0),
             basic: Math.max(0, Number(input.prices?.basic) || 0),
-            premium: Math.max(0, Number(input.prices?.premium) || 0),
           },
-          mentorshipUrl: str(input.mentorshipUrl, 500),
           whatsapp: str(input.whatsapp, 30),
           supportEmail: str(input.supportEmail, 120),
           approvalHours: Math.max(1, Number(input.approvalHours) || 12),
@@ -634,16 +632,6 @@ async function route(req, context) {
         return json(next);
       }
     }
-  }
-
-  // ----- mentoría (solo premium) -----
-  if (a === 'mentorship' && method === 'GET') {
-    requireUser();
-    const user = auth.role === 'admin' ? null : await getUser(auth.sub);
-    const sub = auth.role === 'admin' ? { plan: 'premium' } : activeSub(user);
-    if (sub?.plan !== 'premium') throw new HttpError(403, 'La mentoría 1:1 es parte del plan Premium');
-    const s = await getSettings();
-    return json({ url: s.mentorshipUrl, whatsapp: s.whatsapp });
   }
 
   throw new HttpError(404, 'Ruta no encontrada');
