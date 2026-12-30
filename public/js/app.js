@@ -9,6 +9,11 @@ import { checkoutView } from './views/checkout.js';
 import { authView, verifyView } from './views/auth.js';
 import { accountView } from './views/account.js';
 import { adminView } from './views/admin.js';
+import { recuperarView, restablecerView, activarView } from './mentoria/acceso.js';
+
+// La mentoría y su panel se cargan solo cuando alguien entra a ellos
+const alumno = async (...a) => (await import('./mentoria/alumno.js')).alumnoView(...a);
+const panel = async (...a) => (await import('./mentoria/panel.js')).panelView(...a);
 
 const view = document.getElementById('view');
 
@@ -23,8 +28,14 @@ const routes = [
   [/^\/registro$/, (el, p, q) => authView(el, 'register', q)],
   [/^\/verificar$/, (el, p, q) => verifyView(el, q)],
   [/^\/cuenta$/, accountView],
-  // Enlaces antiguos del plan Premium
-  [/^\/(?:mentoria|checkout\/premium)$/, pricingView],
+  [/^\/recuperar$/, recuperarView],
+  [/^\/restablecer$/, restablecerView],
+  [/^\/mentoria\/activar$/, activarView],
+  // Quien no tiene mentoría ve los precios; el alumno, su app; el administrador, su panel
+  [/^\/mentoria(\/.*)?$/, (...a) => (session.me ? alumno(...a) : /^\/mentoria\/./.test(parseHash().path) ? go(`/ingresar?next=${parseHash().path}`) : pricingView(...a))],
+  [/^\/panel(\/.*)?$/, panel],
+  // Enlace antiguo del plan Premium
+  [/^\/checkout\/premium$/, pricingView],
   [/^\/admin(?:\/([a-z]+))?(?:\/([^/]+))?$/, adminView],
 ];
 
@@ -45,16 +56,20 @@ export async function render() {
   const { path, query } = parseHash();
   stopStars();
   document.getElementById('modalRoot').innerHTML = '';
+  document.querySelectorAll('dialog.m-dlg').forEach((d) => d.close());
+  if (!/^\/(mentoria|panel)/.test(path)) document.body.classList.remove('mm-on');
   renderChrome(path);
   for (const [re, fn] of routes) {
     const m = re.exec(path);
     if (m) {
-      view.innerHTML = spinner();
+      // Dentro de la mentoría se conserva la pantalla mientras carga la siguiente
+      if (!document.body.classList.contains('mm-on')) view.innerHTML = spinner();
       try {
         await fn(view, m.slice(1).map((x) => (x ? decodeURIComponent(x) : x)), query);
       } catch (e) {
         if (id !== renderId) return;
         console.error(e);
+        document.body.classList.remove('mm-on');
         view.innerHTML = `<div class="container section empty">${icon('zap')}<h3>No pudimos cargar esta página</h3><p>${esc(e.message)}</p><a class="btn btn-primary" href="#/">Volver al inicio</a></div>`;
       }
       if (id === renderId && !query.keepScroll) window.scrollTo({ top: 0 });
@@ -71,14 +86,14 @@ function setTheme(t) {
   paintThemeBtn();
   document.dispatchEvent(new Event('themechange'));
 }
+export function cambiarTema() { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); }
 function paintThemeBtn() {
   const dark = document.documentElement.dataset.theme === 'dark';
   const b = document.getElementById('themeToggle');
   b.innerHTML = icon(dark ? 'sun' : 'moon');
   b.title = dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
 }
-document.getElementById('themeToggle').addEventListener('click', () =>
-  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+document.getElementById('themeToggle').addEventListener('click', cambiarTema);
 
 // ---------- Barra superior y pestañas ----------
 let pendingCount = 0;
@@ -91,6 +106,8 @@ function renderChrome(path) {
     ['/marketplace', 'Marketplace', (p) => p.startsWith('/marketplace')],
     ...(me ? [['/aula', 'Mi aula', (p) => p.startsWith('/aula') || p.startsWith('/curso')]] : []),
     ['/precios', 'Precios', (p) => p.startsWith('/precios') || p.startsWith('/checkout') || p === '/mentoria'],
+    ...(me?.mentoria ? [['/mentoria', 'Mi mentoría', () => false]] : []),
+    ...(isAdmin() ? [['/panel', 'Mentoría', () => false]] : []),
     ...(isAdmin() ? [['/admin', `Admin${pendingCount ? ` <span class="badge badge-count">${pendingCount}</span>` : ''}`, (p) => p.startsWith('/admin')]] : []),
   ];
   document.getElementById('tabs').innerHTML = tabs
@@ -109,7 +126,9 @@ function renderChrome(path) {
       <button class="menu-btn" aria-haspopup="true" aria-label="Menú de usuario"><span class="avatar">${esc(initials(me.name))}</span></button>
       <div class="menu-panel">
         <div class="who"><strong>${esc(me.name)}</strong><span>${esc(me.email)}</span><div style="margin-top:6px"><span class="badge badge-info">${planLabel}</span></div></div>
+        ${me.mentoria ? `<a href="#/mentoria">${icon('zap')} Mi mentoría</a>` : ''}
         <a href="#/aula">${icon('book')} Mi aula</a>
+        ${isAdmin() ? `<a href="#/panel">${icon('zap')} Panel de mentoría</a>` : ''}
         ${isAdmin() ? `<a href="#/admin">${icon('shield')} Panel admin</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
         <button data-logout>${icon('logout')} Cerrar sesión</button>
       </div>

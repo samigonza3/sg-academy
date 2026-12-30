@@ -6,7 +6,10 @@ import {
 } from '../../server/auth.mjs';
 import { sampleCourse } from '../../server/sample.mjs';
 import { takeAttempt, clearAttempts } from '../../server/ratelimit.mjs';
-import { mailEnabled, sendVerification, sendAccountExists } from '../../server/mail.mjs';
+import { mailEnabled, sendVerification, sendAccountExists, sendReset } from '../../server/mail.mjs';
+import { detectar, esPrueba } from '../../server/entorno.mjs';
+import { mentoria } from '../../server/mentoria/rutas.mjs';
+import { idPorCorreo, getAlumno } from '../../server/mentoria/datos.mjs';
 import crypto from 'node:crypto';
 
 export const config = { path: '/api/*' };
@@ -61,6 +64,7 @@ const json = (data, status = 200, headers = {}) =>
   });
 
 export default async (req, context) => {
+  detectar(req, context);
   try {
     return await route(req, context);
   } catch (e) {
@@ -99,12 +103,14 @@ async function getSettings() {
 }
 
 const userKey = (email) => `u/${email.toLowerCase()}`;
+// Tras cambiar la contraseña por enlace, las sesiones abiertas antes dejan de servir
+const vigente = (auth, u) => !u?.passAt || auth.exp - 30 * 864e5 >= u.passAt;
 const getUser = (email) => getJSON('users', userKey(email));
 const saveUser = (u) => putJSON('users', userKey(u.email), u);
 
 function cleanUser(u) {
   if (!u) return null;
-  const { passHash, ...rest } = u;
+  const { passHash, passAt, ...rest } = u;
   return { ...rest, subscription: activeSub(u) };
 }
 
@@ -281,8 +287,16 @@ async function route(req, context) {
 
   const [a, b, c, d] = seg;
 
+  if (a === 'mentoria') {
+    if (auth && auth.role !== 'admin' && !vigente(auth, await getUser(auth.sub))) throw new HttpError(401, 'Tu sesión venció. Ingresa de nuevo.');
+    return mentoria({
+      req, seg, method, auth, body,
+      dep: { HttpError, json, limitar: limitAttempts, ip: clientIp(req, context), getSettings, getUser, saveUser, newUser, cleanUser, signToken, saveFile, serveFile },
+    });
+  }
+
   // ----- público -----
-  if (a === 'health') return json({ ok: true, secret: secretConfigured(), emailVerification: mailEnabled() });
+  if (a === 'health') return json({ ok: true, secret: secretConfigured(), emailVerification: mailEnabled(), prueba: esPrueba() });
 
   if (a === 'config' && method === 'GET') {
     const s = await getSettings();
@@ -364,8 +378,8 @@ async function route(req, context) {
     const attempt = await limitAttempts([{ scope: 'verify-ip', value: clientIp(req, context), limit: 20, windowMs: 15 * MIN }]);
     const key = pendingKey(verification);
     const pending = await getJSON('pending', key);
-    if (!pending || pending.expiresAt < Date.now()) {
-      if (pending) await del('pending', key);
+    if (!pending || pending.tipo === 'reset' || pending.expiresAt < Date.now()) {
+      if (pending && pending.tipo !== 'reset') await del('pending', key);
       throw new HttpError(400, 'El enlace venció o ya se usó. Crea la cuenta de nuevo o ingresa.');
     }
     // Pedir la contraseña evita que alguien registre un correo ajeno y use la cuenta
@@ -409,12 +423,49 @@ async function route(req, context) {
     return json({ token: signToken({ sub: em, role: 'user' }), user: cleanUser(user) });
   }
 
+  // Recuperar la contraseña: misma respuesta exista o no la cuenta
+  if (a === 'auth' && b === 'recover' && method === 'POST') {
+    const { email } = await body();
+    const em = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new HttpError(400, 'Correo inválido');
+    await limitAttempts([
+      { scope: 'recover-ip', value: clientIp(req, context), limit: 10, windowMs: 60 * MIN },
+      { scope: 'recover-email', value: em, limit: 3, windowMs: 60 * MIN },
+    ]);
+    const user = await getUser(em);
+    if (user) {
+      const t = crypto.randomBytes(32).toString('base64url');
+      await putJSON('pending', pendingKey(t), { tipo: 'reset', email: em, expiresAt: Date.now() + 30 * MIN });
+      const settings = await getSettings();
+      const envio = sendReset({ to: em, token: t, siteName: settings.siteName, replyTo: settings.supportEmail }).catch((e) => console.error(e));
+      // Responde sin esperar el correo, para que el tiempo no delate si la cuenta existe
+      if (context?.waitUntil) context.waitUntil(envio); else await envio;
+    }
+    return json({ ok: true });
+  }
+
+  if (a === 'auth' && b === 'reset' && method === 'POST') {
+    const { token: t, password } = await body();
+    await limitAttempts([{ scope: 'verify-ip', value: clientIp(req, context), limit: 20, windowMs: 15 * MIN }]);
+    const p = await getJSON('pending', pendingKey(t));
+    if (p?.tipo !== 'reset' || p.expiresAt < Date.now()) throw new HttpError(400, 'El enlace venció o ya se usó. Pide uno nuevo.');
+    if (String(password || '').length < 8) throw new HttpError(400, 'La contraseña debe tener al menos 8 caracteres');
+    const user = await getUser(p.email);
+    if (!user) throw new HttpError(400, 'El enlace venció o ya se usó. Pide uno nuevo.');
+    await del('pending', pendingKey(t));
+    user.passHash = hashPassword(String(password));
+    user.passAt = Date.now();
+    await saveUser(user);
+    return json({ token: signToken({ sub: user.email, role: 'user' }), user: cleanUser(user) });
+  }
+
   if (a === 'me' && method === 'GET') {
     requireUser();
     if (auth.role === 'admin') return json({ email: auth.sub, name: 'Administrador', role: 'admin', purchases: [], subscription: { plan: 'basic', expiresAt: null } });
     const user = await getUser(auth.sub);
-    if (!user) throw new HttpError(401, 'Sesión inválida');
-    return json(cleanUser(user));
+    if (!user || !vigente(auth, user)) throw new HttpError(401, 'Sesión inválida');
+    const ment = await idPorCorreo(auth.sub);
+    return json({ ...cleanUser(user), mentoria: ment ? (await getAlumno(ment))?.estado !== 'invitado' : false });
   }
 
   if (a === 'me' && method === 'PUT') {

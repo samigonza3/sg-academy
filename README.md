@@ -71,3 +71,12 @@ Campos opcionales del curso: `subtitle`, `description` (markdown simple), `outco
 
 - Los enlaces de video solo se envían a quien tiene acceso, pero un video de YouTube no listado sigue siendo visible para quien tenga el enlace. Para mayor protección usa Vimeo con privacidad por dominio.
 - Si más adelante quieres cobro automático (tarjeta, PSE), el punto de integración es la ruta `POST /api/orders` en `netlify/functions/api.mjs`.
+
+## Mentoría 1 a 1
+
+Área del alumno en `#/mentoria` y panel en `#/panel` (solo el administrador). Reglas y datos en `server/mentoria/`, pantallas en `public/js/mentoria/`.
+
+- **Versión de prueba.** Todo despliegue que no sea producción (y el servidor local) guarda en almacenes aparte con el prefijo `prueba-` y no envía correos: se leen en Panel, Correos de prueba. Ahí también están los botones de alumnos ficticios y «Entrar como alumno».
+- **Avisos.** `netlify/functions/reloj.mjs` corre cada hora, solo en producción. En prueba se corre con el botón «Correr los avisos de la hora».
+- **Copias.** Una al día, por 30 días, más la descarga desde Ajustes.
+- **Pruebas.** `npm test`.

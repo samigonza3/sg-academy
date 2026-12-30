@@ -15,6 +15,7 @@ export function authFormHtml(mode) {
       <div class="field"><label for="a-pass">Contraseña</label><input class="input" id="a-pass" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required minlength="8" />
         <span class="hint ${mode === 'login' ? 'hidden' : ''}" data-reg>Mínimo 8 caracteres.</span></div>
       <button class="btn btn-primary btn-block btn-lg" type="submit">${mode === 'login' ? 'Ingresar' : 'Crear mi cuenta'}</button>
+      <p class="center ${mode === 'login' ? '' : 'hidden'}" data-olvide style="margin:14px 0 0"><a href="#/recuperar">Olvidé mi contraseña</a></p>
       <div class="form-status" role="status"></div>
     </form>`;
 }
@@ -72,6 +73,7 @@ export function mountAuthForm(root, initialMode, onDone) {
     mode = m;
     root.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
     root.querySelectorAll('[data-reg]').forEach((x) => x.classList.toggle('hidden', m === 'login'));
+    root.querySelector('[data-olvide]').classList.toggle('hidden', m !== 'login');
     root.querySelector('button[type=submit]').textContent = m === 'login' ? 'Ingresar' : 'Crear mi cuenta';
     root.querySelector('#a-pass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
     root.querySelector('.form-status').textContent = '';
@@ -113,7 +115,8 @@ export function mountAuthForm(root, initialMode, onDone) {
 
 export async function authView(el, mode, query) {
   const next = query.next || (mode === 'login' ? '/aula' : '/precios');
-  if (session.me) return go(next);
+  const destino = () => (query.next || mode !== 'login' ? next : session.me?.role === 'admin' ? '/admin' : session.me?.mentoria ? '/mentoria' : '/aula');
+  if (session.me) return go(destino());
   el.innerHTML = `
     <section class="auth-wrap"><canvas data-stars></canvas>
       <div class="card auth-card">
@@ -123,5 +126,5 @@ export async function authView(el, mode, query) {
       </div>
     </section>`;
   stars(el.querySelector('[data-stars]'));
-  mountAuthForm(el.querySelector('#authBox'), mode, () => go(session.me?.role === 'admin' && !query.next ? '/admin' : next));
+  mountAuthForm(el.querySelector('#authBox'), mode, () => go(destino()));
 }
