@@ -1,9 +1,8 @@
 // Panel de mentoría: lo que ve y hace Samuel.
 import { api, session, protectedFile } from '../api.js';
-import { go, pendientes } from '../app.js';
+import { go, logout } from '../app.js';
 import * as K from './kit.js';
-import { pintar } from './base.js';
-import { marco, acciones as fijas } from './admin-marco.js';
+import { pintar, HAZ, lateral, inferior, temaBtn } from './base.js';
 
 const { esc, k, h1, h2, p, sm, lab, num, st, fx, fw, gr, card, hero, chip, bar, btn, row, rows, plano, field, opt, tick, sw, err, plata, may, ic, corta, larga, hora, cuando, trabajar, formulario } = K;
 const B = '/panel';
@@ -41,17 +40,40 @@ const lk = (t, h) => `<a class="m-ir" href="#${h}">${t}${ic('right', 16)}</a>`;
 const acc = (t, a, d) => `<button type="button" class="m-ir" data-a="${a}"${Object.entries(d || {}).map(([x, y]) => ` data-${x}="${esc(y)}"`).join('')}>${t}</button>`;
 const two = (a, b) => `<div class="m-two"><div>${a}</div><div>${b}</div></div>`;
 const tabla = (cols, f) => `<div class="m-tabla"><table><thead><tr>${cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${f.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
-const cab = (t, s = '', der = '', atras) => `<header class="m-cab"><div>${atras ? `<a class="m-volver" href="#${atras[0]}">${ic('back', 18)}${atras[1]}</a>` : ''}${h1(t)}${s ? p(s) : ''}</div><div class="m-fx m-wrap">${der}</div></header>`;
+const cab = (t, s = '', der = '', atras) => `<header class="m-cab"><div>${atras ? `<a class="m-volver" href="#${atras[0]}">${ic('back', 18)}${atras[1]}</a>` : ''}${h1(t)}${s ? p(s) : ''}</div><div class="m-fx m-wrap">${der}<span class="m-solo-pc">${temaBtn(true)}</span></div></header>`;
 const auto = (t, a, o = {}) => btn(t, a, { auto: true, ...o });
 
 function pantalla(el, activo, cuerpo, acciones = {}, listo) {
   const nt = abiertas().length; const np = pagosRev().length;
-  pendientes.mentoria = nt + np;
-  pintar(el, `<div class="mm m-desk">${marco({ area: 'mentoria', activo, cuerpo, clase: 'm-panel', prueba: D.prueba, cuentas: { Agenda: porCerrar().length, Trabas: nt, 'Pagos y cupos': np } })}</div>`, { ...fijas, ...acciones }, (r) => { raiz = r; listo?.(r); });
+  const items = [['Alumnos', B, 'users'], ['Agenda', `${B}/agenda`, 'cal', porCerrar().length || ''], ['Plantillas', `${B}/plantillas`, 'list'], ['Trabas', `${B}/trabas`, 'quote', nt || ''], ['Pagos y cupos', `${B}/pagos`, 'card', np || ''], ['Ajustes', `${B}/ajustes`, 'gear']];
+  const pie = `${D.prueba ? `<a href="#${B}/correos">${ic('mail', 18)}Correos de prueba</a>` : `<a href="#${B}/correos">${ic('mail', 18)}Correos enviados</a>`}<a href="#/admin">${ic('back', 18)}Volver a SG Administrador</a><button type="button" data-a="fuera">${ic('out', 18)}Cerrar sesión</button>`;
+  pintar(el, `<div class="mm m-desk">${lateral('Panel de mentoría', items, activo, pie)}<div class="m-cuerpo">${HAZ}${D.prueba ? '<div class="m-aviso">Versión de prueba. Los datos son aparte y los correos no salen.</div>' : ''}<header class="m-head vuelve m-solo-cel" style="max-width:none"><a class="m-ico" href="#/admin" aria-label="Volver a SG Administrador" title="Volver a SG Administrador">${ic('back', 21)}</a><strong>Panel de mentoría</strong>${temaBtn()}</header><div class="m-panel">${cuerpo}</div>${inferior([['Alumnos', B, 'users'], ['Agenda', `${B}/agenda`, 'cal'], ['Trabas', `${B}/trabas`, 'quote'], ['Tareas', `${B}/plantillas`, 'list'], ['Pagos', `${B}/pagos`, 'card'], ['Ajustes', `${B}/ajustes`, 'gear']], { Plantillas: 'Tareas', 'Pagos y cupos': 'Pagos' }[activo] || activo, 'panel')}</div></div>`, { fuera: logout, ...acciones }, (r) => { raiz = r; listo?.(r); });
 }
 const V = {};
 
 // ---------- Alumnos ----------
+// Lo que Samuel ve primero, aquí y en el Inicio de SG Administrador
+function resumen() {
+  const vig = vigentes();
+  const ab = abiertas(); const px = proximas(); const lun = K.lunes(D.hoy);
+  const sem = px.filter((s) => s.ini.slice(0, 10) <= K.sumar(lun, 6)); const pg = pagosRev(); const pc = porCerrar();
+  const orden = { rojo: 0, amarillo: 1, verde: 2, gris: 3 };
+  const orden2 = [...D.alumnos].sort((a, b) => orden[a.semaforo.color] - orden[b.semaforo.color]);
+  const nec = new Set([...ab.map((x) => x.a.id), ...vig.filter((a) => a.semaforo.color === 'rojo').map((a) => a.id)]).size;
+  const dadas = vig.reduce((t, a) => t + a.horas.usadas, 0); const tot = vig.reduce((t, a) => t + a.horas.total, 0);
+  return {
+    titulo: nec ? `${nec === 1 ? 'Una persona te necesita' : `${nec} personas te necesitan`} hoy` : 'Hoy nadie está esperando por ti',
+    urgente: ab.slice(0, 3).map(({ a, t }) => hero(fw(chip('Pidió ayuda', 'bad'), p(`${vence(t)}.`, 'm-md')), fw(`<div class="crece m-st" style="flex-basis:300px;gap:6px">${h2(`${esc(a.nombre)}: «${esc(t.mensajes.findLast((m) => m.de === 'alumno')?.t.slice(0, 140) || '')}»`, 21)}${p(`Etapa ${t.etapa}, ${etapa(t.etapa).nombre}.${t.tarea ? ` Tarea: ${esc(t.tarea)}.` : ''}`)}</div>`, auto('Responder', `${B}/traba/${a.id}/${t.id}`)))).join('')
+    + (pc.length ? rows(...pc.map((s) => row('video', `Falta cerrar la sesión con ${esc(s.nombre)}`, may(cuando(s.ini)), { a: `${B}/sesion/${s.id}/registrar` }))) : ''),
+    cifras: `<div class="m-auto">${stat('Cupos ocupados', `${vig.length} de ${D.ajustes.cupos}`, `${Math.max(0, D.ajustes.cupos - vig.length)} disponibles`)}${stat('Sesiones esta semana', sem.length, sem.length ? sem.slice(0, 3).map((s) => may(K.DIAS[K.diaDe(s.ini.slice(0, 10))])).join(', ') : 'Ninguna por dar')}${stat('Horas del mes', `${K.dec(dadas)} de ${K.dec(tot)}`, `Quedan ${K.dec(tot - dadas)} por agendar`)}${stat('Pagos por revisar', pg.length, pg.length ? esc(pg.map((x) => x.a.nombre.split(' ')[0]).join(', ')) : 'Al día', pg.length ? 'warn' : '')}</div>`,
+    tabla: orden2.length ? `<div class="m-solo-pc">${tabla(['Alumno', 'Estado', 'Etapa', 'Última actividad', 'Próxima sesión', 'Horas del mes', ''], orden2.map((a) => {
+      const s = px.find((x) => x.alumno === a.id);
+      return [esc(a.nombre), chip(a.semaforo.texto, SEM[a.semaforo.color]), `${a.etapaActual}, ${etapa(a.etapaActual).nombre}`, a.actividad ? K.relativa(K.local(a.actividad).slice(0, 10), D.hoy) : 'Sin entrar', s ? may(cuando(s.ini)) : 'Sin agendar', `${K.dec(a.horas.usadas)} de ${K.dec(a.horas.total)}`, lk('Abrir', `${B}/alumno/${a.id}`)];
+    }))}</div><div class="m-solo-cel">${rows(...orden2.map((a) => row(null, esc(a.nombre), `Etapa ${a.etapaActual}. ${px.find((x) => x.alumno === a.id) ? may(cuando(px.find((x) => x.alumno === a.id).ini)) : 'Sin sesión agendada'}`, { a: `${B}/alumno/${a.id}`, der: chip(a.semaforo.texto, SEM[a.semaforo.color]) })))}</div>` : '',
+  };
+}
+export function resumenMentoria(datos) { D = datos; return resumen(); }
+
 V.inicio = (el) => {
   const vig = vigentes();
   const invitar = auto('Invitar alumno', `${B}/invitar`, { i: 'plus' });
@@ -59,20 +81,8 @@ V.inicio = (el) => {
     return pantalla(el, 'Alumnos', cab('Todo listo para tu primer alumno', `Tienes ${D.ajustes.cupos} cupos abiertos. Esto es lo que conviene dejar preparado.`, invitar)
       + two(card(h2('Antes de abrir'), plano(row('cal', 'Abre tus horarios', D.ajustes.disponibilidad.length ? 'Listo' : 'Define cuándo das sesiones', { a: `${B}/agenda` }), row('list', 'Revisa las plantillas', 'Hay 24 para empezar, dos o más por etapa', { a: `${B}/plantillas` }), row('gear', 'Confirma tus reglas', 'Precio, plazo de respuesta y datos', { a: `${B}/ajustes` }), D.prueba && row('eye', 'Recorre la app con alumnos ficticios', 'Crea a Natalia, Brayan y Paola', { a: 'prueba' }))), hero(h2('¿Cómo llega un alumno aquí?'), ...['Hace el diagnóstico gratuito', 'Hablan y confirmas que le sirve', 'Paga el mes por Bre-B', 'Lo invitas y activa su cuenta'].map((t, i) => fx(num(i + 1, 20, 'key'), p(t))))), { prueba });
   }
-  const ab = abiertas(); const px = proximas(); const lun = K.lunes(D.hoy);
-  const sem = px.filter((s) => s.ini.slice(0, 10) <= K.sumar(lun, 6)); const pg = pagosRev(); const pc = porCerrar();
-  const orden = { rojo: 0, amarillo: 1, verde: 2, gris: 3 };
-  const orden2 = [...D.alumnos].sort((a, b) => orden[a.semaforo.color] - orden[b.semaforo.color]);
-  const nec = new Set([...ab.map((x) => x.a.id), ...vig.filter((a) => a.semaforo.color === 'rojo').map((a) => a.id)]).size;
-  const dadas = vig.reduce((t, a) => t + a.horas.usadas, 0); const tot = vig.reduce((t, a) => t + a.horas.total, 0);
-  return pantalla(el, 'Alumnos', cab(nec ? `${nec === 1 ? 'Una persona te necesita' : `${nec} personas te necesitan`} hoy` : 'Hoy nadie está esperando por ti', `${may(larga(D.hoy))}.`, invitar)
-    + ab.slice(0, 3).map(({ a, t }) => hero(fw(chip('Pidió ayuda', 'bad'), p(`${vence(t)}.`, 'm-md')), fw(`<div class="crece m-st" style="flex-basis:300px;gap:6px">${h2(`${esc(a.nombre)}: «${esc(t.mensajes.findLast((m) => m.de === 'alumno')?.t.slice(0, 140) || '')}»`, 21)}${p(`Etapa ${t.etapa}, ${etapa(t.etapa).nombre}.${t.tarea ? ` Tarea: ${esc(t.tarea)}.` : ''}`)}</div>`, auto('Responder', `${B}/traba/${a.id}/${t.id}`)))).join('')
-    + (pc.length ? rows(...pc.map((s) => row('video', `Falta cerrar la sesión con ${esc(s.nombre)}`, may(cuando(s.ini)), { a: `${B}/sesion/${s.id}/registrar` }))) : '')
-    + `<div class="m-auto">${stat('Cupos ocupados', `${vig.length} de ${D.ajustes.cupos}`, `${Math.max(0, D.ajustes.cupos - vig.length)} disponibles`)}${stat('Sesiones esta semana', sem.length, sem.length ? sem.slice(0, 3).map((s) => may(K.DIAS[K.diaDe(s.ini.slice(0, 10))])).join(', ') : 'Ninguna por dar')}${stat('Horas del mes', `${K.dec(dadas)} de ${K.dec(tot)}`, `Quedan ${K.dec(tot - dadas)} por agendar`)}${stat('Pagos por revisar', pg.length, pg.length ? esc(pg.map((x) => x.a.nombre.split(' ')[0]).join(', ')) : 'Al día', pg.length ? 'warn' : '')}</div>`
-    + `<div class="m-solo-pc">${tabla(['Alumno', 'Estado', 'Etapa', 'Última actividad', 'Próxima sesión', 'Horas del mes', ''], orden2.map((a) => {
-      const s = px.find((x) => x.alumno === a.id);
-      return [esc(a.nombre), chip(a.semaforo.texto, SEM[a.semaforo.color]), `${a.etapaActual}, ${etapa(a.etapaActual).nombre}`, a.actividad ? K.relativa(K.local(a.actividad).slice(0, 10), D.hoy) : 'Sin entrar', s ? may(cuando(s.ini)) : 'Sin agendar', `${K.dec(a.horas.usadas)} de ${K.dec(a.horas.total)}`, lk('Abrir', `${B}/alumno/${a.id}`)];
-    }))}</div><div class="m-solo-cel">${rows(...orden2.map((a) => row(null, esc(a.nombre), `Etapa ${a.etapaActual}. ${px.find((x) => x.alumno === a.id) ? may(cuando(px.find((x) => x.alumno === a.id).ini)) : 'Sin sesión agendada'}`, { a: `${B}/alumno/${a.id}`, der: chip(a.semaforo.texto, SEM[a.semaforo.color]) })))}</div>`
+  const r = resumen();
+  return pantalla(el, 'Alumnos', cab(r.titulo, `${may(larga(D.hoy))}.`, invitar) + r.urgente + r.cifras + r.tabla
     + sm(`Amarillo: ${D.ajustes.amarillo} días sin actividad. Rojo: pidió ayuda o lleva ${D.ajustes.rojo} días quieto. Los plazos se cambian en Ajustes.`)
     + (D.prueba ? fw(auto('Volver a crear los alumnos ficticios', 'prueba', { c: 'sec', peq: true }), auto('Correr los avisos de la hora', 'reloj', { c: 'sec', peq: true })) : ''), { prueba, reloj: (b) => hacer(b, '/reloj', { forzar: true }, (r) => { K.toast(r.reloj.hecho.length ? `Listo: ${r.reloj.hecho.length} avisos` : 'No había nada por avisar', 'ok'); repintar(); }) });
 };

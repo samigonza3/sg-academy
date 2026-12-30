@@ -128,7 +128,7 @@ function renderChrome(path) {
         <div class="who"><strong>${esc(me.name)}</strong><span>${esc(me.email)}</span><div style="margin-top:6px"><span class="badge badge-info">${planLabel}</span></div></div>
         ${me.mentoria ? `<a href="#/mentoria">${icon('zap')} Mi mentoría</a>` : ''}
         <a href="#/aula">${icon('book')} Mi panel</a>
-        ${isAdmin() ? `<a href="#/admin">${icon('shield')} Administrar</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
+        ${isAdmin() ? `<a href="#/admin">${icon('shield')} SG Administrador</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
         <button data-logout>${icon('logout')} Cerrar sesión</button>
       </div>
     </div>`;
