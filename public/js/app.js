@@ -57,7 +57,7 @@ export async function render() {
   stopStars();
   document.getElementById('modalRoot').innerHTML = '';
   document.querySelectorAll('dialog.m-dlg').forEach((d) => d.close());
-  if (!/^\/(mentoria|panel|aula|cuenta)/.test(path)) document.body.classList.remove('mm-on');
+  if (!/^\/(mentoria|panel|aula|cuenta|admin)/.test(path)) document.body.classList.remove('mm-on');
   renderChrome(path);
   for (const [re, fn] of routes) {
     const m = re.exec(path);
@@ -96,19 +96,19 @@ function paintThemeBtn() {
 document.getElementById('themeToggle').addEventListener('click', cambiarTema);
 
 // ---------- Barra superior y pestañas ----------
-let pendingCount = 0;
-export function setPendingCount(n) { pendingCount = n; renderChrome(parseHash().path); }
+// Lo que espera al administrador en cada área
+export const pendientes = { cursos: 0, mentoria: 0 };
 
 function renderChrome(path) {
   const me = session.me;
+  const porHacer = pendientes.cursos + pendientes.mentoria;
   const tabs = [
     ['/', 'Inicio', (p) => p === '/'],
     ['/marketplace', 'Marketplace', (p) => p.startsWith('/marketplace')],
     ...(me ? [['/aula', 'Mi panel', (p) => p.startsWith('/curso')]] : []),
     ['/precios', 'Precios', (p) => p.startsWith('/precios') || p.startsWith('/checkout') || p === '/mentoria'],
     ...(me?.mentoria ? [['/mentoria', 'Mi mentoría', () => false]] : []),
-    ...(isAdmin() ? [['/panel', 'Mentoría', () => false]] : []),
-    ...(isAdmin() ? [['/admin', `Admin${pendingCount ? ` <span class="badge badge-count">${pendingCount}</span>` : ''}`, (p) => p.startsWith('/admin')]] : []),
+    ...(isAdmin() ? [['/admin', `Admin${porHacer ? ` <span class="badge badge-count">${porHacer}</span>` : ''}`, (p) => p.startsWith('/admin')]] : []),
   ];
   document.getElementById('tabs').innerHTML = tabs
     .map(([href, label, active]) => `<a class="tab ${active(path) ? 'active' : ''}" href="#${href}">${label}</a>`)
@@ -128,8 +128,7 @@ function renderChrome(path) {
         <div class="who"><strong>${esc(me.name)}</strong><span>${esc(me.email)}</span><div style="margin-top:6px"><span class="badge badge-info">${planLabel}</span></div></div>
         ${me.mentoria ? `<a href="#/mentoria">${icon('zap')} Mi mentoría</a>` : ''}
         <a href="#/aula">${icon('book')} Mi panel</a>
-        ${isAdmin() ? `<a href="#/panel">${icon('zap')} Panel de mentoría</a>` : ''}
-        ${isAdmin() ? `<a href="#/admin">${icon('shield')} Panel admin</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
+        ${isAdmin() ? `<a href="#/admin">${icon('shield')} Administrar</a>` : `<a href="#/cuenta">${icon('user')} Mi cuenta y pagos</a>`}
         <button data-logout>${icon('logout')} Cerrar sesión</button>
       </div>
     </div>`;
@@ -153,7 +152,12 @@ export function setBrand(name) {
 
 async function refreshPending() {
   if (!isAdmin()) return;
-  try { const s = await api('/admin/stats'); setPendingCount(s.pending); } catch {}
+  try {
+    const s = await api('/admin/stats');
+    Object.assign(pendientes, { cursos: s.pending, mentoria: s.mentoria || 0 });
+    document.querySelectorAll('[data-cuenta]').forEach((x) => { x.textContent = pendientes[x.dataset.cuenta] || ''; });
+    renderChrome(parseHash().path);
+  } catch {}
 }
 
 // ---------- Inicio ----------

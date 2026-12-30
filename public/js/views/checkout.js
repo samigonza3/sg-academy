@@ -72,7 +72,7 @@ export async function checkoutView(el, [plan, courseRef]) {
             ? `<div class="breb-key" id="brebKey">${esc(cfg.brebKey)}</div>
                <div style="font-size:.88rem;color:#C9D9FF">${esc(cfg.brebKeyType || 'Llave')}${cfg.brebHolder ? ` · A nombre de <strong style="color:#fff">${esc(cfg.brebHolder)}</strong>` : ''}${cfg.brebBank ? ` · ${esc(cfg.brebBank)}` : ''}</div>
                <button class="btn btn-ghost btn-sm" style="margin-top:12px" data-copy="${esc(cfg.brebKey)}">${icon('copy')} Copiar llave</button>`
-            : `<div class="breb-key" style="font-size:1.1rem">Llave pendiente de configurar</div><div style="font-size:.85rem;color:#C9D9FF">El administrador debe agregarla en Admin, Ajustes.</div>`}
+            : `<div class="breb-key" style="font-size:1.1rem">Llave pendiente de configurar</div><div style="font-size:.85rem;color:#C9D9FF">El administrador debe agregarla en Admin, Cursos, Ajustes.</div>`}
         </div>
         ${cfg.qr ? `<img class="breb-qr" src="${esc(cfg.qr)}" alt="Código QR Bre-B" />` : ''}
       </div>
