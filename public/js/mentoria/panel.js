@@ -1,8 +1,9 @@
 // Panel de mentoría: lo que ve y hace Samuel.
 import { api, session, protectedFile } from '../api.js';
-import { go, logout } from '../app.js';
+import { go, pendientes } from '../app.js';
 import * as K from './kit.js';
-import { pintar, HAZ, lateral, inferior, temaBtn } from './base.js';
+import { pintar } from './base.js';
+import { marco, acciones as fijas } from './admin-marco.js';
 
 const { esc, k, h1, h2, p, sm, lab, num, st, fx, fw, gr, card, hero, chip, bar, btn, row, rows, plano, field, opt, tick, sw, err, plata, may, ic, corta, larga, hora, cuando, trabajar, formulario } = K;
 const B = '/panel';
@@ -40,14 +41,13 @@ const lk = (t, h) => `<a class="m-ir" href="#${h}">${t}${ic('right', 16)}</a>`;
 const acc = (t, a, d) => `<button type="button" class="m-ir" data-a="${a}"${Object.entries(d || {}).map(([x, y]) => ` data-${x}="${esc(y)}"`).join('')}>${t}</button>`;
 const two = (a, b) => `<div class="m-two"><div>${a}</div><div>${b}</div></div>`;
 const tabla = (cols, f) => `<div class="m-tabla"><table><thead><tr>${cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${f.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
-const cab = (t, s = '', der = '', atras) => `<header class="m-cab"><div>${atras ? `<a class="m-volver" href="#${atras[0]}">${ic('back', 18)}${atras[1]}</a>` : ''}${h1(t)}${s ? p(s) : ''}</div><div class="m-fx m-wrap">${der}<span class="m-solo-pc">${temaBtn(true)}</span></div></header>`;
+const cab = (t, s = '', der = '', atras) => `<header class="m-cab"><div>${atras ? `<a class="m-volver" href="#${atras[0]}">${ic('back', 18)}${atras[1]}</a>` : ''}${h1(t)}${s ? p(s) : ''}</div><div class="m-fx m-wrap">${der}</div></header>`;
 const auto = (t, a, o = {}) => btn(t, a, { auto: true, ...o });
 
 function pantalla(el, activo, cuerpo, acciones = {}, listo) {
   const nt = abiertas().length; const np = pagosRev().length;
-  const items = [['Alumnos', B, 'users'], ['Agenda', `${B}/agenda`, 'cal', porCerrar().length || ''], ['Plantillas', `${B}/plantillas`, 'list'], ['Trabas', `${B}/trabas`, 'quote', nt || ''], ['Pagos y cupos', `${B}/pagos`, 'card', np || ''], ['Ajustes', `${B}/ajustes`, 'gear']];
-  const pie = `${D.prueba ? `<a href="#${B}/correos">${ic('mail', 18)}Correos de prueba</a>` : `<a href="#${B}/correos">${ic('mail', 18)}Correos enviados</a>`}<a href="#/admin">${ic('video', 18)}Cursos y pagos de SG Academy</a><button type="button" data-a="fuera">${ic('out', 18)}Cerrar sesión</button>`;
-  pintar(el, `<div class="mm m-desk">${lateral('Panel de mentoría', items, activo, pie)}<div class="m-cuerpo">${HAZ}${D.prueba ? '<div class="m-aviso">Versión de prueba. Los datos son aparte y los correos no salen.</div>' : ''}<header class="m-head m-solo-cel" style="max-width:none"><strong>Panel de mentoría</strong>${temaBtn()}</header><div class="m-panel">${cuerpo}</div>${inferior([['Alumnos', B, 'users'], ['Agenda', `${B}/agenda`, 'cal'], ['Trabas', `${B}/trabas`, 'quote'], ['Tareas', `${B}/plantillas`, 'list'], ['Pagos', `${B}/pagos`, 'card'], ['Ajustes', `${B}/ajustes`, 'gear']], { Plantillas: 'Tareas', 'Pagos y cupos': 'Pagos' }[activo] || activo, 'panel')}</div></div>`, { fuera: logout, ...acciones }, (r) => { raiz = r; listo?.(r); });
+  pendientes.mentoria = nt + np;
+  pintar(el, `<div class="mm m-desk">${marco({ area: 'mentoria', activo, cuerpo, clase: 'm-panel', prueba: D.prueba, cuentas: { Agenda: porCerrar().length, Trabas: nt, 'Pagos y cupos': np } })}</div>`, { ...fijas, ...acciones }, (r) => { raiz = r; listo?.(r); });
 }
 const V = {};
 

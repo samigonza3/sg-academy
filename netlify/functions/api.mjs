@@ -555,13 +555,14 @@ async function route(req, context) {
     requireAdmin();
 
     if (b === 'stats' && method === 'GET') {
-      const [users, orders, courses] = await Promise.all([listJSON('users'), listJSON('orders'), listJSON('courses')]);
+      const [users, orders, courses, als] = await Promise.all([listJSON('users'), listJSON('orders'), listJSON('courses'), listaAlumnos()]);
       const approved = orders.filter((o) => o.status === 'approved');
       return json({
         users: users.length,
         activeSubs: users.filter((u) => activeSub(u)).length,
         premium: users.filter((u) => activeSub(u)?.plan === 'premium').length,
         pending: orders.filter((o) => o.status === 'pending').length,
+        mentoria: als.reduce((n, x) => n + x.trabas.filter((t) => t.estado === 'abierta').length + x.pagos.filter((p) => p.estado === 'revision').length, 0),
         revenueUsd: approved.reduce((s, o) => s + (o.amountUsd || 0), 0),
         revenueCop: approved.reduce((s, o) => s + (o.amountCop || 0), 0),
         courses: courses.length,

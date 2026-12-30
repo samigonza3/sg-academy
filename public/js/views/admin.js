@@ -1,20 +1,15 @@
 import { api, session, isAdmin, protectedFile } from '../api.js';
 import {
   esc, icon, usd, cop, date, dateTime, planName, statusBadge, toast, modal, confirmDialog,
-  readFileAsDataUrl, coverHtml, minutes,
+  readFileAsDataUrl, coverHtml, minutes, spinner,
 } from '../ui.js';
 import { go, refreshPending, setBrand } from '../app.js';
+import { pintar } from '../mentoria/base.js';
+import { marco, acciones } from '../mentoria/admin-marco.js';
 import { authFormHtml, mountAuthForm } from './auth.js';
 
-const NAV = [
-  ['resumen', 'Resumen', 'grid'],
-  ['cursos', 'Cursos', 'book'],
-  ['pagos', 'Pagos', 'card'],
-  ['usuarios', 'Usuarios', 'users'],
-  ['ajustes', 'Ajustes', 'settings'],
-];
-
-export async function adminView(el, [section = 'resumen', id]) {
+export async function adminView(el, [section = 'usuarios', id]) {
+  if (!isAdmin()) document.body.classList.remove('mm-on');
   if (!session.me) {
     el.innerHTML = `<section class="auth-wrap"><div class="card auth-card"><span class="eyebrow">${icon('shield')} Admin</span>
       <h1 style="margin-top:14px">Acceso de administrador</h1><p class="muted">Ingresa con el correo y la contraseña de admin configurados en Netlify.</p><div id="authBox">${authFormHtml('login')}</div></div></section>`;
@@ -28,26 +23,12 @@ export async function adminView(el, [section = 'resumen', id]) {
     return;
   }
 
-  const activeKey = section === 'curso' ? 'cursos' : section;
-  el.innerHTML = `
-    <div class="container admin">
-      <nav class="card admin-nav" aria-label="Admin">
-        ${NAV.map(([k, label, ic]) => `<a href="#/admin/${k}" class="${activeKey === k ? 'active' : ''}">${icon(ic)} ${label}<span data-badge="${k}"></span></a>`).join('')}
-      </nav>
-      <div id="adm"></div>
-    </div>`;
-  const root = el.querySelector('#adm');
-  const views = { resumen, cursos, curso: editor, pagos, usuarios, ajustes };
-  await (views[section] || resumen)(root, id);
-  paintPendingBadge(el);
-}
-
-async function paintPendingBadge(el) {
-  try {
-    const s = await api('/admin/stats');
-    const b = el.querySelector('[data-badge="pagos"]');
-    if (b) b.outerHTML = s.pending ? `<span class="badge badge-count">${s.pending}</span>` : '';
-  } catch {}
+  const views = { usuarios, resumen, cursos, curso: editor, pagos, ajustes };
+  const clave = views[section] ? section : 'usuarios';
+  const activo = { resumen: 'Resumen', cursos: 'Catálogo', curso: 'Catálogo', pagos: 'Pagos', ajustes: 'Ajustes' }[clave];
+  pintar(el, `<div class="m-desk adm-marco">${marco({ area: clave === 'usuarios' ? 'usuarios' : 'cursos', activo, cuerpo: `<div id="adm">${spinner()}</div>`, clase: 'adm-panel' })}</div>`, acciones);
+  refreshPending();
+  await views[clave](el.querySelector('#adm'), id);
 }
 
 // ---------------- Resumen ----------------

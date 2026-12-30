@@ -276,3 +276,22 @@ textarea.m-in { resize: vertical; display: block; }
 .m-curso .cover { border-radius: 12px; overflow: hidden; }
 .m-curso .fin { margin-top: auto; padding-top: 4px; }
 @media (max-width: 959px) { body.mm-on #toasts { bottom: 96px; } }
+
+/* Administrar: un solo menú para usuarios, cursos y mentoría */
+.adm-marco { position: relative; flex: 1; display: flex; min-height: 100dvh; background: var(--m-bg); color: var(--m-tx); overflow-x: clip; }
+.adm-marco .m-lado a, .adm-marco .m-nav a, .adm-marco .adm-cel a { text-decoration: none; }
+.adm-marco .m-cuerpo { width: 100%; }
+.adm-panel { position: relative; flex: 1; width: 100%; max-width: 1240px; padding: 36px clamp(20px, 3.4vw, 48px) 64px; }
+.adm-lado strong, .adm-cel strong { font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--m-tx); }
+.adm-lado .sub { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px 21px; padding-left: 12px; border-left: 1.5px solid var(--m-bd); }
+.m-lado.adm-lado .sub a { min-height: 40px; font-size: 14px; }
+.m-lado.adm-lado .area.abierta { color: var(--m-tx); font-weight: 700; }
+.adm-lado em:empty, .adm-areas em:empty { display: none; }
+.adm-cel { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 0; }
+.adm-areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--m-soft); }
+.adm-areas a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 11px; font-size: 14px; font-weight: 600; color: var(--m-mu); }
+.adm-areas a[aria-current] { background: var(--m-card); color: var(--m-tx); font-weight: 700; }
+.adm-areas em { font: 600 13px Outfit, sans-serif; color: var(--m-warn); }
+@media (max-width: 959px) { .adm-panel { padding: 22px 20px 40px; } }
+@media (max-width: 959px) { .adm-panel .savebar { bottom: 90px; } }
+.adm-marco button { font-family: inherit; }

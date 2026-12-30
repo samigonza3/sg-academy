@@ -440,15 +440,6 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 .success-icon .svg-ico { width: 34px; height: 34px; }
 
 /* ========== Admin ========== */
-.admin { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; padding: 28px 0 64px; align-items: start; }
-.admin-nav { position: sticky; top: 130px; padding: 10px; }
-.admin-nav a {
-  display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 10px;
-  color: var(--text-2); font-weight: 600; font-size: .9rem;
-}
-.admin-nav a:hover { background: var(--accent-soft); text-decoration: none; }
-.admin-nav a.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 800; }
-.admin-nav .badge-count { margin-left: auto; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
 .kpi { padding: 20px; }
 .kpi span { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
@@ -514,15 +505,13 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 
 /* Las columnas de grid no deben crecer por contenido ancho (tablas, videos):
    así la tabla usa su propio scroll y la página no se desborda */
-.admin > *, .checkout > *, .course-layout > *, .classroom > * { min-width: 0; }
+.checkout > *, .course-layout > *, .classroom > * { min-width: 0; }
 
 /* ========== Responsive ========== */
 @media (max-width: 960px) {
-  .course-layout, .checkout, .classroom, .admin { grid-template-columns: 1fr; }
-  .buy-card, .cr-side, .admin-nav { position: static; max-height: none; }
+  .course-layout, .checkout, .classroom { grid-template-columns: 1fr; }
+  .buy-card, .cr-side { position: static; max-height: none; }
   .plans, .plans.tres { grid-template-columns: 1fr; max-width: 460px; margin: 0 auto; }
-  .admin-nav { display: flex; overflow-x: auto; gap: 4px; }
-  .admin-nav a { white-space: nowrap; }
   .classroom .cr-main { order: -1; }
 }
 @media (max-width: 640px) {
