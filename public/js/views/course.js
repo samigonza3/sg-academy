@@ -82,7 +82,7 @@ function player(el, course, lessons, lesson) {
     <div class="container classroom">
       <aside class="card cr-side">
         <div class="cr-side-head">
-          <a href="${course.access ? '#/aula' : '#/curso/' + esc(course.slug)}" class="muted" style="font-size:.8rem;font-weight:600">${icon('left')} ${course.access ? 'Mi aula' : 'Volver al curso'}</a>
+          <a href="${course.access ? '#/aula' : '#/curso/' + esc(course.slug)}" class="muted" style="font-size:.8rem;font-weight:600">${icon('left')} ${course.access ? 'Mis cursos' : 'Volver al curso'}</a>
           <h2 style="margin-top:10px">${esc(course.title)}</h2>
           ${course.access ? `<div class="progress-label"><span>Progreso</span><span id="pctLabel">${pct()}%</span></div><div class="progress"><i id="pctBar" style="width:${pct()}%"></i></div>` : ''}
         </div>

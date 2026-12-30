@@ -150,7 +150,7 @@ export async function checkoutView(el, [plan, courseRef]) {
       <div class="card center" style="padding:44px 28px">
         <div class="success-icon">${icon('check')}</div>
         <h2>Recibimos tu comprobante</h2>
-        <p class="text-2">Orden <strong>${esc(order.code)}</strong>. Vamos a verificar la transferencia y activar tu acceso en menos de ${cfg.approvalHours || 12} horas. Lo verás en Mi aula.</p>
+        <p class="text-2">Orden <strong>${esc(order.code)}</strong>. Vamos a verificar la transferencia y activar tu acceso en menos de ${cfg.approvalHours || 12} horas. Lo verás en Mi panel.</p>
         <div class="row" style="justify-content:center;margin-top:8px">
           <a class="btn btn-primary" href="#/cuenta">Ver estado del pago</a>
           <a class="btn btn-ghost" href="#/marketplace">Seguir explorando</a>

@@ -69,7 +69,7 @@ export function faqHtml() {
   const h = session.config.approvalHours || 12;
   const qa = [
     ['¿Qué es la Llave Bre-B?', 'Es el sistema de pagos inmediatos del Banco de la República. Desde la app de tu banco o billetera (Nequi, Daviplata, Bancolombia y otras) transfieres a una llave, como un celular o correo, y el dinero llega en segundos, 24/7 y sin costo en la mayoría de entidades.'],
-    ['¿Cuánto tarda en activarse mi acceso?', `Validamos cada pago manualmente. Normalmente en menos de ${h} horas tienes tu acceso activo y lo ves en Mi aula.`],
+    ['¿Cuánto tarda en activarse mi acceso?', `Validamos cada pago manualmente. Normalmente en menos de ${h} horas tienes tu acceso activo y lo ves en Mi panel.`],
     ['¿Por qué el precio está en dólares?', 'Los precios de referencia están en USD. Al pagar con Bre-B te mostramos el valor equivalente en pesos colombianos.'],
     ['¿Qué pasa cuando termina mi plan anual?', 'Puedes renovarlo con el mismo proceso. Si no renuevas, pierdes acceso a los cursos del plan, pero conservas los cursos que hayas comprado de forma individual.'],
     ['¿Los planes incluyen mentoría 1 a 1?', 'No. Por curso y Basic incluyen los cursos y sus recursos. La mentoría 1 a 1 se paga aparte, mes a mes. El primer paso es el diagnóstico gratuito en samuelgonzalez.org/diagnostico: ahí ves si es para ti.'],
