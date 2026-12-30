@@ -203,6 +203,52 @@ test('alumnos ficticios y borrado', async () => {
   assert.equal(q.alumnos.some((a) => a.id === n.id) || q.sesiones.some((s) => s.alumno === n.id), false);
 });
 
+test('cambiar de plan desde Usuarios', async () => {
+  const email = 'lucia@ejemplo.com';
+  const plan = (body) => panel('/plan', { email, ...body });
+  const ver = async () => (await bien('/admin/users', { token: admin })).find((u) => u.email === email);
+  const reg = (await bien('/auth/register', { body: { name: 'Lucía', email, password: 'clave-paola-1' } })).token;
+  await mal(403, '/mentoria/panel/plan', { token: reg, body: { email, plan: 'mentoria', pago: 'cortesia' } });
+  await mal(404, '/mentoria/panel/plan', { token: admin, body: { email: 'nadie@ejemplo.com', plan: 'basic' } });
+  // Basic: repetirlo no suma otro año
+  await plan({ plan: 'basic' });
+  const vence = (await ver()).subscription.expiresAt;
+  await plan({ plan: 'basic' });
+  assert.equal((await ver()).subscription.expiresAt, vence);
+  // Basic a mentoría: invitación, y conserva su Basic
+  assert.equal((await plan({ plan: 'mentoria', pago: 'cop' })).hecho, 'invitada');
+  assert.equal((await ver()).mentoria.acceso, 'invitado');
+  await mal(409, '/mentoria/panel/plan', { token: admin, body: { email, plan: 'mentoria', pago: 'cop' } });
+  const vieja = await enlace('cupo');
+  // Cancelar la invitación deja el enlace sin efecto y no abre la mentoría
+  await plan({ plan: 'basic' });
+  assert.equal((await ver()).mentoria, null);
+  await mal(400, '/mentoria/activar', { body: { token: vieja, password: 'clave-larga-3', datos: true } });
+  assert.equal((await bien('/me', { token: reg })).mentoria, false);
+  globalThis.__ahora += 1000;
+  await plan({ plan: 'mentoria', pago: 'usd' });
+  const t = (await bien('/mentoria/activar', { body: { token: await enlace('cupo'), password: 'clave-larga-3', datos: true } })).token;
+  let u = await ver();
+  assert.equal(u.mentoria.acceso, 'activo');
+  assert.equal(u.subscription.expiresAt, vence);
+  // Sale al terminar el mes y se arrepiente: no paga otra vez
+  await plan({ plan: 'basic', cuando: 'fin' });
+  u = await ver();
+  assert.deepEqual([u.mentoria.acceso, u.mentoria.termina], ['activo', true]);
+  const pagos = async () => (await D.getAlumno(u.mentoria.id)).pagos.length;
+  assert.equal((await plan({ plan: 'mentoria', pago: 'cop' })).hecho, 'reabierta');
+  assert.equal(await pagos(), 1);
+  // Sale ya a solo cursos: pierde ambos accesos y al volver conserva su historial
+  await plan({ plan: 'cursos', cuando: 'ahora' });
+  u = await ver();
+  assert.deepEqual([u.mentoria.acceso, u.subscription], ['cerrado', null]);
+  const me = await bien('/me', { token: t });
+  assert.deepEqual([me.mentoria, me.mentoriaVigente], [true, false]);
+  assert.equal((await plan({ plan: 'mentoria', pago: 'cortesia' })).hecho, 'activada');
+  assert.equal((await ver()).mentoria.acceso, 'activo');
+  assert.equal(await pagos(), 2);
+});
+
 test('una versión de prueba nunca toca los datos en vivo', async () => {
   const u = (h) => new Request(`https://${h}/api/health`);
   detectar(u('mi-mentoria--academy-sg.netlify.app'), {});

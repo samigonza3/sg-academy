@@ -9,7 +9,7 @@ Plataforma de cursos estilo comunidad (inspirada en Skool) con marketplace, plan
 - **Aprobación manual**: en Admin, Pagos ves el comprobante y apruebas. El acceso se activa al instante (curso de por vida o 12 meses de plan).
 - **Aula**: módulos y lecciones con video (YouTube no listado, Vimeo, Loom, Drive o MP4), notas, recursos y progreso por lección. Clases gratis de vista previa.
 - El plan Premium se retiró el 30 dic 2026. Quien lo tenga conserva su acceso hasta que venza. La mentoría 1 a 1 se vende en samuelgonzalez.org.
-- **Admin**: resumen de ingresos, editor de cursos, pagos, usuarios (dar o quitar acceso) y ajustes.
+- **Admin**: resumen de ingresos, editor de cursos, pagos, usuarios (ver y cambiar el plan de cada persona: solo cursos, Basic o mentoría) y ajustes.
 - **Netlify Forms**: `pagos` (aviso de cada comprobante nuevo). Activa las notificaciones por correo en Netlify.
 - **Netlify Blobs** como base de datos (usuarios, cursos, órdenes, progreso, imágenes y comprobantes). No requiere configuración.
 
